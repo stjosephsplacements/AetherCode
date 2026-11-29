@@ -180,11 +180,30 @@ def setup():
          "available_from": exam_version["opens_at"], "available_until": exam_version["closes_at"], "accommodations": {}},
          token=admin, expect=201)
     print(f"exam LOADTEST-{RUN} published; it opens at {exam_version['opens_at']}")
+    wait_until_ready(tenant, exam_version["id"], accounts[-1])
     return tenant, exam_version["id"], item["id"], accounts, opens
 
 
 # The exam screen's own pace for a pending result (frontend/src/lib/poll.ts).
 POLL_DELAYS = (0.1, 0.1, 0.15, 0.2, 0.25, 0.4, 0.6, 1.0)
+
+
+def wait_until_ready(tenant, exam_version_id, account):
+    """Waits until the last student imported can see the exam: permissions reach the services over NATS, and a
+    large import takes longer than the exam's opening delay. Nothing here is timed."""
+    roll, password = account
+    address = "10.99.0.1"
+    for _ in range(150):
+        try:
+            token = call("POST", "/identity/v1/auth/login", {"identifier": roll, "password": password}, address=address, expect=200)["access_token"]
+            listed = call("GET", f"/assessment/v1/tenants/{tenant}/candidate-assignments", token=token, address=address, expect=200)
+            if any(a.get("exam_version_id") == exam_version_id for a in listed["items"]):
+                return
+        except RuntimeError as error:
+            if "HTTP 503" not in str(error) and "HTTP 403" not in str(error):
+                raise
+        time.sleep(2)
+    raise RuntimeError("the exam never reached the last student")
 
 
 def poll(path, token, address, done, step):
