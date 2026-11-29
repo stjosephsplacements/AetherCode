@@ -17,3 +17,5 @@ separate `aether_notification_retention_worker` only execute access to a
 bounded purge function. The function rechecks a hold after its tenant lock and
 deletes provider metadata before a notification. Its rollback refuses to run
 while an active legal hold remains.
+
+`000021_platform_stats_reader_schema` lets the statistics reader use the schema holding its one function (ADR-0104).
