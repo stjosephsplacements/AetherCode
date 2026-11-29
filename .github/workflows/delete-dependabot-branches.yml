@@ -1,0 +1,35 @@
+name: delete-dependabot-branches
+
+# Dependabot's branches are the only ones removed automatically: the repository
+# setting that deletes every merged head branch is off. A schedule is used
+# because a merge made by auto-merge with GITHUB_TOKEN starts no other workflow.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Delete dependabot branches whose pull requests are all closed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/git/matching-refs/heads/dependabot/" --jq '.[].ref' |
+          while read -r ref; do
+            branch="${ref#refs/heads/}"
+            states=$(gh pr list --repo "$REPO" --head "$branch" --state all --json state,author \
+              --jq '[.[] | select(.author.login == "app/dependabot") | .state] | join(" ")')
+            # A branch with no pull request yet, or with one still open, stays.
+            if [ -n "$states" ] && [[ " $states " != *" OPEN "* ]]; then
+              gh api -X DELETE "repos/$REPO/git/$ref"
+              echo "deleted $branch ($states)"
+            fi
+          done
