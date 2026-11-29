@@ -22,6 +22,8 @@ type Runtime struct {
 	BatchSize    uint32
 	LeaseSeconds uint32
 	PollInterval time.Duration
+	// Concurrency is how many claimed requests are sent to Judge at once.
+	Concurrency int
 }
 
 // LoadRuntime refuses to disable dispatch in staging and production: queued
@@ -40,21 +42,30 @@ func LoadRuntime(environment string) (Runtime, error) {
 		return Runtime{}, nil
 	}
 	runtime := Runtime{Enabled: true}
-	if runtime.BatchSize, err = uint32Value("JUDGE_DISPATCH_BATCH_SIZE", 20, 1, 100); err != nil {
+	if runtime.BatchSize, err = uint32Value("JUDGE_DISPATCH_BATCH_SIZE", 50, 1, 100); err != nil {
 		return Runtime{}, err
 	}
-	if runtime.LeaseSeconds, err = uint32Value("JUDGE_DISPATCH_LEASE_SECONDS", 30, 5, 300); err != nil {
+	if runtime.LeaseSeconds, err = uint32Value("JUDGE_DISPATCH_LEASE_SECONDS", 5, 5, 300); err != nil {
 		return Runtime{}, err
 	}
-	if runtime.PollInterval, err = durationValue("JUDGE_DISPATCH_POLL_INTERVAL", time.Second, 250*time.Millisecond, time.Minute); err != nil {
+	if runtime.PollInterval, err = durationValue("JUDGE_DISPATCH_POLL_INTERVAL", 50*time.Millisecond, 20*time.Millisecond, time.Minute); err != nil {
 		return Runtime{}, err
 	}
+	concurrency, err := uint32Value("JUDGE_DISPATCH_CONCURRENCY", 16, 1, 64)
+	if err != nil {
+		return Runtime{}, err
+	}
+	runtime.Concurrency = int(concurrency)
 	return runtime, nil
 }
 
+// minReadyGrace keeps a slow Judge from marking the whole service unready: one cycle waits for every call in its
+// batch, however short the retry lease is.
+const minReadyGrace = 30 * time.Second
+
 // ReadyWindow bounds how stale the last successful claim cycle may be.
 func (runtime Runtime) ReadyWindow() time.Duration {
-	return runtime.PollInterval*3 + time.Duration(runtime.LeaseSeconds)*time.Second
+	return runtime.PollInterval*3 + max(minReadyGrace, time.Duration(runtime.LeaseSeconds)*time.Second)
 }
 
 func boolValue(key string, fallback bool) (bool, error) {

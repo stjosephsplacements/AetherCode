@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stjosephsplacements/AetherCode/libs/pkg/database"
@@ -82,32 +83,31 @@ func fanOutTestCases(
 	}
 	testCases := bundle.TestCases
 
-	refs = make([]unitObjectRef, 0, len(testCases))
-	storedKeys := make([]string, 0, len(testCases))
-	for i, testCase := range testCases {
+	refs = make([]unitObjectRef, len(testCases))
+	storedKeys := make([]string, len(testCases))
+	err = forEachParallel(len(testCases), func(i int) error {
+		testCase := testCases[i]
 		unitPlaintext, err := evalbundle.MarshalTestCase(testCase)
 		if err != nil {
-			cleanupOrphanedObjects(ctx, objectStorage, storedKeys)
-			return nil, false, fmt.Errorf("fan-out: encode unit %d: %w", i, err)
+			return fmt.Errorf("fan-out: encode unit %d: %w", i, err)
 		}
 		unitCiphertext, keyRef, err := keyManager.Encrypt(ctx, unitPlaintext)
 		if err != nil {
-			cleanupOrphanedObjects(ctx, objectStorage, storedKeys)
-			return nil, false, fmt.Errorf("fan-out: encrypt unit %d: %w", i, err)
+			return fmt.Errorf("fan-out: encrypt unit %d: %w", i, err)
 		}
 		objectKey := fmt.Sprintf("judge/execution-units/%s/%d", jobID, i)
 		if err := objectStorage.Put(ctx, objectKey, bytes.NewReader(unitCiphertext), int64(len(unitCiphertext)), "application/json"); err != nil {
-			// Best-effort cleanup: this attempt's earlier Puts already
-			// succeeded and are not tracked anywhere else (the job's
-			// execution_units rows are only inserted after fanOutTestCases
-			// returns), so they would otherwise leak permanently. A cleanup
-			// failure must not mask the original Put error, which is what
-			// the caller needs to see and act on.
-			cleanupOrphanedObjects(ctx, objectStorage, storedKeys)
-			return nil, false, fmt.Errorf("fan-out: store unit %d: %w", i, err)
+			return fmt.Errorf("fan-out: store unit %d: %w", i, err)
 		}
-		storedKeys = append(storedKeys, objectKey)
-		refs = append(refs, unitObjectRef{UnitNumber: i, ObjectKey: objectKey, KeyRef: keyRef, Weight: testCase.Weight})
+		storedKeys[i] = objectKey
+		refs[i] = unitObjectRef{UnitNumber: i, ObjectKey: objectKey, KeyRef: keyRef, Weight: testCase.Weight}
+		return nil
+	})
+	if err != nil {
+		// Best-effort cleanup: the objects already stored are not tracked anywhere else (the job's execution_units
+		// rows are only inserted after fanOutTestCases returns). A cleanup failure must not mask the original error.
+		cleanupOrphanedObjects(ctx, objectStorage, slices.DeleteFunc(storedKeys, func(key string) bool { return key == "" }))
+		return nil, false, err
 	}
 	return refs, bundle.Sample, nil
 }

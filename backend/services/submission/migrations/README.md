@@ -159,3 +159,8 @@ functions and drops the column.
 select, so every call failed (42703) and Submission would not start with
 retention enabled on a fresh database. The body is otherwise unchanged and
 `CREATE OR REPLACE` keeps the grants. Rollback restores the `000054` body.
+
+`000057_attempt_lookup_indexes` indexes evaluation requests by attempt and
+attempts by candidate assignment. Without them listing an attempt's submissions
+and starting an exam read the whole table. Each index build blocks writes to its
+table while it runs, so apply it outside an exam. Rollback drops both.

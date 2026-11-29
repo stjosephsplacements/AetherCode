@@ -16,8 +16,10 @@ import (
 )
 
 const (
-	admissionQueue      = "judge.admission.v1"
-	publisherLeaseFor   = 30 * time.Second
+	admissionQueue    = "judge.admission.v1"
+	publisherLeaseFor = 30 * time.Second
+	// idlePublisherWait is how long an admitted job can wait for an idle publisher to notice it.
+	idlePublisherWait   = 25 * time.Millisecond
 	publishConfirmLimit = 5 * time.Second
 	stalePublishAge     = 2 * time.Minute
 	reconcileInterval   = 30 * time.Second
@@ -109,12 +111,12 @@ func (publisher *Publisher) runConnection(contextValue context.Context) error {
 			}
 			lastReconcile = time.Now()
 		}
-		leases, err := publisher.store.LeaseAdmissions(contextValue, publisher.owner, 25, publisherLeaseFor)
+		leases, err := publisher.store.LeaseAdmissions(contextValue, publisher.owner, 100, publisherLeaseFor)
 		if err != nil {
 			return err
 		}
 		if len(leases) == 0 {
-			waitForRetry(contextValue, 250*time.Millisecond)
+			waitForRetry(contextValue, idlePublisherWait)
 			continue
 		}
 		for _, lease := range leases {

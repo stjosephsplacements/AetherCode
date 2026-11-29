@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,19 +43,39 @@ func NewWorker(client Client, store DispatchStore, runtime Runtime, logger *slog
 // error: a single request's trouble must not hold up the rest of the batch, so
 // it is logged and left to its lease.
 func (worker *Worker) ProcessOnce(contextValue context.Context) error {
+	_, err := worker.cycle(contextValue)
+	return err
+}
+
+// cycle is ProcessOnce that also reports whether more work is probably waiting:
+// the batch was full and every request in it went through. After a failure the
+// worker waits for the next tick, so a Judge outage does not claim the whole
+// queue and push every request onto a long lease.
+func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 	claims, err := worker.store.Claim(contextValue, worker.runtime.BatchSize, worker.runtime.LeaseSeconds)
 	if err != nil {
-		return err
+		return false, err
 	}
+	var failed atomic.Bool
+	var running sync.WaitGroup
+	slots := make(chan struct{}, max(1, worker.runtime.Concurrency))
 	for _, claim := range claims {
-		if err := worker.dispatch(contextValue, claim); err != nil {
-			worker.logger.Error("Judge dispatch will retry", "kind", claim.Kind.String(), "id", claim.ID, "error", err)
-		}
+		slots <- struct{}{}
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			defer func() { <-slots }()
+			if err := worker.dispatch(contextValue, claim); err != nil {
+				failed.Store(true)
+				worker.logger.Error("Judge dispatch will retry", "kind", claim.Kind.String(), "id", claim.ID, "error", err)
+			}
+		}()
 	}
+	running.Wait()
 	worker.mu.Lock()
 	worker.lastGood = time.Now().UTC()
 	worker.mu.Unlock()
-	return nil
+	return len(claims) >= int(worker.runtime.BatchSize) && !failed.Load(), nil
 }
 
 func (worker *Worker) dispatch(contextValue context.Context, claim Claim) error {
@@ -82,8 +103,12 @@ func (worker *Worker) Run(contextValue context.Context) {
 	ticker := time.NewTicker(worker.runtime.PollInterval)
 	defer ticker.Stop()
 	for {
-		if err := worker.ProcessOnce(contextValue); err != nil && contextValue.Err() == nil {
+		more, err := worker.cycle(contextValue)
+		if err != nil && contextValue.Err() == nil {
 			worker.logger.Error("Judge dispatch claim failed", "error", err)
+		}
+		if more && contextValue.Err() == nil {
+			continue
 		}
 		select {
 		case <-contextValue.Done():

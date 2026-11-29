@@ -26,3 +26,14 @@ func TestContextErrorReportsOnlyProjectionLagAsRetryable(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyReadsMayCommitAsynchronously(t *testing.T) {
+	t.Parallel()
+	for action, want := range map[string]bool{
+		"read": true, "seb.read": true, "write": false, "attempts.write": false, "unread": false, "read.write": false, "": false,
+	} {
+		if got := isRead(action); got != want {
+			t.Fatalf("isRead(%q) = %v, want %v", action, got, want)
+		}
+	}
+}

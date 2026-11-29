@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rabbitmq/amqp091-go"
@@ -64,6 +65,18 @@ func TestAPointerThatCannotBeMarkedIsRequeuedWithoutDispatch(t *testing.T) {
 	}
 	if ack.nacks != 1 || ack.requeues != 1 || ack.acks != 0 {
 		t.Fatalf("nacks=%d requeues=%d acks=%d, want one requeueing nack and no ack", ack.nacks, ack.requeues, ack.acks)
+	}
+}
+
+func TestRetryPauseGrowsWithRedeliveriesUpToTheCap(t *testing.T) {
+	t.Parallel()
+	for count, want := range map[int64]time.Duration{0: 0, 1: 500 * time.Millisecond, 10: 5 * time.Second, 1 << 40: maxRetryPause} {
+		if got := retryPause(amqp091.Table{"x-delivery-count": count}); got != want {
+			t.Fatalf("retryPause(%d) = %s, want %s", count, got, want)
+		}
+	}
+	if got := retryPause(nil); got != 0 {
+		t.Fatalf("retryPause(first delivery) = %s", got)
 	}
 }
 

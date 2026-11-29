@@ -128,6 +128,35 @@ func TestWorkerFailsRequestsThatCanNeverBeGraded(t *testing.T) {
 	}
 }
 
+func TestWorkerAsksForMoreOnlyAfterAFullCleanBatch(t *testing.T) {
+	t.Parallel()
+	for name, testCase := range map[string]struct {
+		claims int
+		err    error
+		more   bool
+	}{
+		"full batch":             {claims: 10, more: true},
+		"short batch":            {claims: 9},
+		"full batch, Judge down": {claims: 10, err: errors.New("judge unavailable")},
+	} {
+		claims := make([]Claim, testCase.claims)
+		for index := range claims {
+			claims[index] = validClaim()
+		}
+		runtime := testRuntime()
+		runtime.Concurrency = 1 // the recording fakes are not safe for concurrent use
+		worker, err := NewWorker(&scriptedClient{jobID: "019c06d6-20e1-7a21-8a4f-bd8b21a43f20", err: testCase.err},
+			&recordingStore{claims: claims}, runtime, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			t.Fatalf("NewWorker() error = %v", err)
+		}
+		more, err := worker.cycle(context.Background())
+		if err != nil || more != testCase.more {
+			t.Fatalf("%s: more = %v, error = %v", name, more, err)
+		}
+	}
+}
+
 func TestWorkerReportsAFailedClaimAndStaysNotReady(t *testing.T) {
 	t.Parallel()
 	store := &recordingStore{claimErr: errors.New("database unavailable")}
