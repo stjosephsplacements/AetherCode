@@ -7,6 +7,7 @@ import { useRealtime } from "@/lib/client/realtime";
 import { pollDelay } from "@/lib/poll";
 
 const PENDING = new Set(["queued", "dispatched"]);
+const AFTER_HINT_MS = 1500;
 
 export type SubmissionsByItem = Record<string, ItemSubmission[]>;
 
@@ -71,10 +72,12 @@ export function useSubmissions(attemptPath: string, itemIds: string[]) {
         if (!stopped) setByItem((previous) => ({ ...previous, ...fetched }));
       });
     };
-    const timer = setTimeout(run, firstLoad ? 0 : pollDelay(checks.current.count++));
-    // A grading hint takes the place of the pending check rather than adding to it.
+    let timer = setTimeout(run, firstLoad ? 0 : pollDelay(checks.current.count++));
+    // A grading hint checks now and moves the pending check back, so the two do not overlap and a fetch that never
+    // answers is still followed by another.
     triggerRef.current = () => {
       clearTimeout(timer);
+      timer = setTimeout(run, AFTER_HINT_MS);
       run();
     };
     return () => {
