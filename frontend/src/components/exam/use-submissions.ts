@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ItemSubmission, Page } from "@/lib/api-types";
 import { api } from "@/lib/client/api";
 import { useRealtime } from "@/lib/client/realtime";
+import { pollDelay } from "@/lib/poll";
 
 const PENDING = new Set(["queued", "dispatched"]);
+const AFTER_HINT_MS = 1500;
 
 export type SubmissionsByItem = Record<string, ItemSubmission[]>;
 
@@ -24,12 +26,14 @@ async function fetchSubmissions(attemptPath: string, ids: string[]): Promise<Sub
 /**
  * Every question's per-question submissions, newest first, refreshed while
  * any is still being judged. Refreshes immediately on a WebSocket grading hint;
- * falls back to a 1.5 s poll when the socket is offline or no hint arrives.
+ * otherwise polls, quickly at first and less often as the wait grows (see pollDelay).
  */
 export function useSubmissions(attemptPath: string, itemIds: string[]) {
   const [byItem, setByItem] = useState<SubmissionsByItem>({});
   const { subscribe } = useRealtime();
   const triggerRef = useRef<(() => void) | null>(null);
+  // How many checks the current set of pending submissions has had; a new submission starts fast again.
+  const checks = useRef({ of: "", count: 0 });
 
   const refresh = useCallback(
     (only?: string[]) =>
@@ -55,6 +59,12 @@ export function useSubmissions(attemptPath: string, itemIds: string[]) {
       .map(([id]) => id);
     const firstLoad = Object.keys(byItem).length === 0;
     const ids = firstLoad ? itemIds : pending;
+    const waiting = Object.values(byItem)
+      .flat()
+      .filter((item) => PENDING.has(item.lifecycle_state))
+      .map((item) => item.id)
+      .join();
+    if (waiting !== checks.current.of) checks.current = { of: waiting, count: 0 };
     if (ids.length === 0) { triggerRef.current = null; return; }
 
     const run = () => {
@@ -62,8 +72,14 @@ export function useSubmissions(attemptPath: string, itemIds: string[]) {
         if (!stopped) setByItem((previous) => ({ ...previous, ...fetched }));
       });
     };
-    triggerRef.current = run;
-    const timer = setTimeout(run, firstLoad ? 0 : 1500);
+    let timer = setTimeout(run, firstLoad ? 0 : pollDelay(checks.current.count++));
+    // A grading hint checks now and moves the pending check back, so the two do not overlap and a fetch that never
+    // answers is still followed by another.
+    triggerRef.current = () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, AFTER_HINT_MS);
+      run();
+    };
     return () => {
       stopped = true;
       clearTimeout(timer);

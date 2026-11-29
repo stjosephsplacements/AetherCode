@@ -105,8 +105,10 @@ func (a *DispatchStoreAdapter) FetchQueuedJob(ctx context.Context, jobID string)
 	if err != nil {
 		return nil, fmt.Errorf("job %s source: %w", jobID, err)
 	}
-	units := make([]dispatcher.DispatchUnit, 0, len(pending))
-	for _, unit := range pending {
+	units := make([]dispatcher.DispatchUnit, len(pending))
+	// Each test case is its own object; reading them side by side keeps a job's start time flat as tests are added.
+	err = forEachParallel(len(pending), func(index int) error {
+		unit := pending[index]
 		dispatchUnit := dispatcher.DispatchUnit{
 			ID:          unit.id,
 			SourceCode:  string(source),
@@ -119,15 +121,19 @@ func (a *DispatchStoreAdapter) FetchQueuedJob(ctx context.Context, jobID string)
 		// lost that unit's verdict, the dispatcher runs the unit again and needs the real input and expected output.
 		plaintext, err := fetchDecrypted(ctx, a.storage, a.kms, unit.testCaseRef, unit.keyRef)
 		if err != nil {
-			return nil, fmt.Errorf("unit %s test case: %w", unit.id, err)
+			return fmt.Errorf("unit %s test case: %w", unit.id, err)
 		}
 		var testCase unitTestCase
 		if err := json.Unmarshal(plaintext, &testCase); err != nil {
-			return nil, fmt.Errorf("unit %s test case: decode: %w", unit.id, err)
+			return fmt.Errorf("unit %s test case: decode: %w", unit.id, err)
 		}
 		dispatchUnit.Stdin = testCase.Stdin
 		dispatchUnit.ExpectedOutput = testCase.ExpectedOutput
-		units = append(units, dispatchUnit)
+		units[index] = dispatchUnit
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &dispatcher.DispatchJob{ID: jobID, Units: units, ReturnsOutput: returnsOutput}, nil
 }

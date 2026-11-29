@@ -63,6 +63,25 @@ func TestWorkerLeavesLeaseUnacknowledgedWhenPersistenceFails(t *testing.T) {
 	}
 }
 
+func TestWorkerRecordsTheRestWhenOneCompletionFails(t *testing.T) {
+	t.Parallel()
+
+	broken := validCompletion()
+	broken.JudgeJobID = ""
+	store := &recordingStore{}
+	client := &recordingClient{completions: []Completion{broken, validCompletion()}, store: store}
+	worker, err := NewWorker(client, store, &fakeOutputs{}, testRuntime(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewWorker() error = %v", err)
+	}
+	if err := worker.ProcessOnce(context.Background()); err == nil {
+		t.Fatal("ProcessOnce() hid a failed completion")
+	}
+	if len(store.persisted) != 1 || len(client.acknowledged) != 1 {
+		t.Fatalf("persisted=%d acknowledged=%d", len(store.persisted), len(client.acknowledged))
+	}
+}
+
 func TestParseCompletionRequiresMatchingExplicitVerdict(t *testing.T) {
 	t.Parallel()
 

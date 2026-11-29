@@ -72,3 +72,17 @@ err := database.HardDelete(ctx, tx, database.HardDeleteParams{
 ```
 
 See ADR-0013 for architecture details.
+
+## Asynchronous read commits
+
+`DB_ASYNC_READ_COMMIT=true` (default off) makes a tenant transaction authorized only to read set
+`synchronous_commit = off` for itself. Such a transaction normally writes just the record that its one-use capability
+was consumed, and every request otherwise waits for that record to reach the disk. If the database server crashes, the
+last fraction of a second of those commits can be lost, so a capability used then could be accepted once more before
+it expires (at most 5 seconds after it was issued).
+
+One operation records something small on a read permission: issuing a Safe Exam Browser launch ticket. With the
+setting on, a crash can lose a just-issued ticket, and the candidate asks again. Transactions authorized to write are
+unaffected.
+
+The setting covers `WithTenantTx` only; `WithTenantGormTx` always waits for the disk.

@@ -33,8 +33,10 @@ const (
 	minMemoryLimitKB = 16_384
 	maxMemoryLimitKB = 2_097_152
 
-	// maxPendingVerdicts bounds verdicts kept between Submit and Poll.
-	maxPendingVerdicts = 10_000
+	// maxPendingVerdicts bounds verdicts kept between Submit and Poll: every job in flight may hold a full batch.
+	maxPendingVerdicts = dispatcher.MaxConcurrency * dispatcher.MaxBatchUnits
+	// maxIdleEngineConns covers the highest worker concurrency (256), each holding a request and a stream.
+	maxIdleEngineConns = 512
 	// maxEventBytes bounds one SSE line; a verdict carries the full output.
 	maxEventBytes = 32 << 20
 	// The engine answers 429 when its queue is full; back off and retry.
@@ -64,6 +66,10 @@ func NewClient(baseURL string, timeout time.Duration) (*Client, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
+	// Every unit in flight talks to this one host. The default keeps 2 idle connections, so under load almost
+	// every request would open a new one.
+	transport.MaxIdleConns = maxIdleEngineConns
+	transport.MaxIdleConnsPerHost = maxIdleEngineConns
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		http: &http.Client{

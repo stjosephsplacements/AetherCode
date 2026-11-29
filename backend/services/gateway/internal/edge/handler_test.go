@@ -362,7 +362,12 @@ func TestHandlerFailsClosedOnSEBCheck(t *testing.T) {
 
 			handler.ServeHTTP(recorder, request)
 
-			if recorder.Code != http.StatusForbidden {
+			// A check that could not be made is retryable; a refused one is final. Neither reaches the target.
+			want := http.StatusForbidden
+			if testCase.status >= http.StatusInternalServerError {
+				want = http.StatusServiceUnavailable
+			}
+			if recorder.Code != want {
 				t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 			}
 		})
