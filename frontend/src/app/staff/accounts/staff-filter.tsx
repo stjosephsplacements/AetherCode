@@ -2,14 +2,9 @@
 
 import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react/ssr";
 import { useDeferredValue, useMemo, useState } from "react";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
-import { panel } from "@/app/admin/_dashboard/panel";
 import { Select } from "@/components/staff/form";
-import { EmptyState } from "@/components/staff/page-header";
 import { Pager } from "@/components/staff/pager";
-import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { lettermark } from "@/lib/lettermark";
 import { paginate } from "@/lib/paginate";
 import { cn } from "@/lib/utils";
 import { StudentActions } from "../students/panels";
@@ -50,6 +45,8 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+const card = "min-w-0 overflow-hidden rounded-panel border border-line bg-surface";
 
 export function StaffFilter({
   staffRows,
@@ -111,43 +108,37 @@ export function StaffFilter({
     setStatusFilter("all");
   };
 
+  const figures = [
+    { label: "Staff", value: totalCount },
+    { label: "Faculty", value: facultyCount },
+    { label: "Mentors", value: mentorCount },
+    { label: "Placement officers", value: placementCount },
+    { label: "College administrators", value: adminCount },
+    { label: "Sign-in disabled", value: disabledCount },
+  ];
+
   return (
-    <div className="grid auto-rows-[minmax(120px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-      <FigureCard label="Staff" value={String(totalCount)} note="accounts in this college" className="md:col-span-2 xl:col-span-2" />
-      <FigureCard label="Faculty" value={String(facultyCount)} note="department roles" className="md:col-span-2 xl:col-span-2" />
-      <FigureCard label="Mentors" value={String(mentorCount)} note="batch mentors" className="md:col-span-2 xl:col-span-2" />
-      <FigureCard label="Placement" value={String(placementCount)} note="placement officers" className="md:col-span-2 xl:col-span-2" />
-      <FigureCard label="Admins" value={String(adminCount)} note="college administrators" className="md:col-span-2 xl:col-span-2" />
-      <FigureCard
-        label="Disabled"
-        value={String(disabledCount)}
-        note="cannot sign in"
-        tone={disabledCount ? "warn" : "good"}
-        className="md:col-span-2 xl:col-span-2"
-      />
-
-      <section className={cn(panel, "md:col-span-6 xl:col-span-12")}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Directory</h2>
-            <p className="mt-1 text-[12.5px] text-ink-muted">Search, filter and export staff. Roles control what each person can do.</p>
+    <>
+      <dl className={cn(card, "flex flex-wrap gap-px bg-line")}>
+        {figures.map((figure) => (
+          <div key={figure.label} className="flex flex-1 basis-36 flex-col-reverse justify-end bg-surface px-6 py-4">
+            <dt className="mt-1.5 text-[12.5px] text-ink-muted">{figure.label}</dt>
+            <dd className="text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums text-neon-text">{figure.value}</dd>
           </div>
-          <p className="font-mono text-[12.5px] tabular-nums text-ink-muted">
-            {filtered.length}
-            <span className="text-ink-subtle"> / {totalCount}</span>
-          </p>
-        </div>
+        ))}
+      </dl>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 sm:min-w-[260px]">
-            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+      <section aria-label="Staff directory" className={card}>
+        <div className="flex flex-wrap items-center gap-3 px-6 py-3">
+          <div className="relative min-w-[14rem] flex-1">
+            <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name, username, or role…"
+              placeholder="Search by name, username or role"
               aria-label="Search staff"
-              className="h-9 w-full rounded-control border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-brand focus:ring-2 focus:ring-brand/15"
+              className="h-9 w-full rounded-[8px] border border-line bg-canvas pl-9 pr-3 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-ink-subtle focus:ring-2 focus:ring-ink/15"
             />
           </div>
           <Select aria-label="Filter by role" size="sm" className="w-44" value={roleFilter} onValueChange={setRoleFilter}>
@@ -162,89 +153,74 @@ export function StaffFilter({
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
           </Select>
-          <Button variant="secondary" size="sm" onClick={exportFiltered} disabled={filtered.length === 0} title="Export visible staff to CSV">
+          <Button variant="secondary" size="sm" onClick={exportFiltered} disabled={filtered.length === 0} title="Export the staff shown to CSV">
             <DownloadSimple className="size-3.5" />
             Export
           </Button>
           {hasActiveFilters && (
-            <button type="button" onClick={clearAllFilters} className="text-[12.5px] font-medium text-brand hover:underline">
+            <button type="button" onClick={clearAllFilters} className="text-[13px] font-medium text-brand hover:underline">
               Clear filters
             </button>
           )}
+          <p className="ml-auto text-[12.5px] tabular-nums text-ink-subtle" aria-live="polite">
+            {filtered.length} of {totalCount}
+          </p>
         </div>
-      </section>
 
-      <section aria-label="Staff directory" className={cn(panel, "md:col-span-6 xl:col-span-12")}>
         {filtered.length === 0 ? (
-          <EmptyState>
-            {hasActiveFilters ? (
-              <>
-                <p className="mb-2 text-[15px] font-medium text-ink">No matches</p>
-                Nothing matches the current filters.
-              </>
-            ) : (
-              <>
-                <p className="mb-2 text-[15px] font-medium text-ink">No staff yet</p>
-                Create or import a staff account to get started.
-              </>
-            )}
-          </EmptyState>
+          <div className="border-t border-line px-6 py-12 text-center">
+            <h2 className="font-[family-name:var(--font-display-serif)] text-[2rem] leading-tight text-ink">{hasActiveFilters ? "No matches." : "No staff yet."}</h2>
+            <p className="mt-2 text-[14px] text-ink-muted">{hasActiveFilters ? "Nothing matches the current filters." : "Create or import a staff account to get started."}</p>
+          </div>
         ) : (
           <>
-            <ul className="space-y-2">
+            <ul className="divide-y divide-line border-t border-line">
               {paged.rows.map((row) => (
                 <li
                   key={`${row.collegeId}-${row.principalId}`}
-                  className="rounded-control border border-line bg-hover/30 px-3.5 py-3 transition-colors hover:bg-hover"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 px-6 py-3.5 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_9rem_2rem]"
                 >
-                  <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
-                    <span
-                      aria-hidden
-                      className="grid size-10 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[13px] font-semibold text-brand-soft-ink"
-                    >
-                      {lettermark(row.displayName)}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[14.5px] font-semibold text-ink" title={row.displayName}>
-                          {row.displayName}
-                        </span>
-                        <Badge tone={row.status === "active" ? "success" : "danger"}>
-                          {row.status === "active" ? "Can sign in" : "Sign-in disabled"}
-                        </Badge>
-                        {severalColleges && <span className="text-[12px] text-ink-subtle">{row.collegeName}</span>}
-                      </div>
-                      <p className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-muted">
-                        <span className="font-mono text-ink-subtle">@{row.username}</span>
-                        {row.email && (
-                          <>
-                            <span className="text-ink-subtle/50">·</span>
-                            <span className="truncate" title={row.email}>
-                              {row.email}
-                            </span>
-                          </>
-                        )}
+                  <div className="order-1 flex min-w-0 items-center gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[14.5px] font-semibold text-ink" title={row.displayName}>
+                        {row.displayName}
                       </p>
-                      <RoleEditor
-                        collegeId={row.collegeId}
-                        principalId={row.principalId}
-                        roles={row.roles}
-                        departments={row.departments}
-                        batches={row.batches}
-                        placements={placementList}
-                      />
+                      <p className="mt-0.5 truncate font-mono text-[12px] text-ink-subtle" title={row.email ?? row.username}>
+                        {row.username}
+                      </p>
+                      {row.email && row.email !== row.username && <p className="truncate text-[12px] text-ink-subtle">{row.email}</p>}
+                      {severalColleges && <p className="truncate text-[12px] text-ink-subtle">{row.collegeName}</p>}
                     </div>
-                    <div className="ml-auto shrink-0">
-                      <StudentActions principalId={row.principalId} username={row.username} collegeId={row.collegeId} status={row.status} />
-                    </div>
+                  </div>
+                  <div className="order-3 col-span-2 min-w-0 lg:order-2 lg:col-span-1">
+                    <RoleEditor
+                      collegeId={row.collegeId}
+                      principalId={row.principalId}
+                      name={row.displayName}
+                      roles={row.roles}
+                      departments={row.departments}
+                      batches={row.batches}
+                      placements={placementList}
+                    />
+                  </div>
+                  <p className={cn("order-4 col-span-2 flex items-center gap-1.5 text-[12.5px] lg:order-3 lg:col-span-1", row.status === "active" ? "text-ink-muted" : "text-danger")}>
+                    <span aria-hidden className={cn("size-1.5 rounded-full", row.status === "active" ? "bg-success" : "bg-danger")} />
+                    {row.status === "active" ? "Can sign in" : "Sign-in disabled"}
+                  </p>
+                  <div className="order-2 justify-self-end lg:order-4">
+                    <StudentActions principalId={row.principalId} username={row.username} collegeId={row.collegeId} status={row.status} />
                   </div>
                 </li>
               ))}
             </ul>
-            <Pager meta={paged} noun="staff" />
+            {paged.pages > 1 && (
+              <div className="border-t border-line px-6 py-3.5 [&>nav]:mt-0">
+                <Pager meta={paged} noun="staff" />
+              </div>
+            )}
           </>
         )}
       </section>
-    </div>
+    </>
   );
 }

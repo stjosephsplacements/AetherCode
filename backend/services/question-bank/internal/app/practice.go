@@ -203,16 +203,17 @@ func (service *Service) GetPracticeSubmission(contextValue context.Context, capa
 // StartPractice stores the student's code (and own input), records the run
 // and sends it to Judge. It returns the run's id, which the student polls.
 // Multiple-choice problems grade synchronously and return explanations on poll.
-func (service *Service) StartPractice(contextValue context.Context, capability centralauthz.Capability, command StartPractice) (string, error) {
+func (service *Service) StartPractice(contextValue context.Context, read, write centralauthz.Capability, command StartPractice) (string, error) {
 	if !isUUID(command.QuestionID) || command.Mode != "run" && command.Mode != "submit" {
 		return "", apperrors.New(apperrors.CodeInvalidArgument, "a practice run needs a problem and run or submit")
 	}
-	kind, err := service.practiceKind(contextValue, capability, command.QuestionID)
+	// A capability opens one transaction: read looks the problem up, write records the run.
+	question, err := service.lookUpPractice(contextValue, read, command.QuestionID)
 	if err != nil {
 		return "", err
 	}
-	if kind == "mcq" {
-		return service.startPracticeMcq(contextValue, capability, command)
+	if question.Kind == "mcq" {
+		return service.startPracticeMcq(contextValue, write, command)
 	}
 	if service.modelChecks == nil {
 		return "", apperrors.New(apperrors.CodeUnavailable, "practice is not available: the judge is not configured")
@@ -224,14 +225,8 @@ func (service *Service) StartPractice(contextValue context.Context, capability c
 	if strings.TrimSpace(command.Source) == "" || len(command.Source) > maxSolutionBytes {
 		return "", apperrors.New(apperrors.CodeInvalidArgument, "write some code first; at most 64 KB")
 	}
-	if command.Language == "sqlite" {
-		question, tagErr := service.GetPracticeQuestion(contextValue, capability, command.QuestionID)
-		if tagErr != nil {
-			return "", tagErr
-		}
-		if !sqlitePracticeAllowed(question.Tags) {
-			return "", apperrors.New(apperrors.CodeInvalidArgument, "SQLite runs only on practice problems tagged runner:sqlite or arena:sql")
-		}
+	if command.Language == "sqlite" && !sqlitePracticeAllowed(question.Tags) {
+		return "", apperrors.New(apperrors.CodeInvalidArgument, "SQLite runs only on practice problems tagged runner:sqlite or arena:sql")
 	}
 	if command.Input != nil && (command.Mode != "run" || len(*command.Input) > evalbundle.MaxOutputBytes) {
 		return "", apperrors.New(apperrors.CodeInvalidArgument, "your own input is for runs only, at most 64 KB")
@@ -260,7 +255,7 @@ func (service *Service) StartPractice(contextValue context.Context, capability c
 		stored = append(stored, custom.ObjectKey)
 	}
 
-	raw, err := service.practiceJSON(contextValue, capability, func(transaction pgx.Tx) (json.RawMessage, error) {
+	raw, err := service.practiceJSON(contextValue, write, func(transaction pgx.Tx) (json.RawMessage, error) {
 		return service.store.StartPractice(contextValue, transaction, id, command, source)
 	})
 	if err != nil {
@@ -279,11 +274,7 @@ func (service *Service) StartPractice(contextValue context.Context, capability c
 	runSource := source
 	versionID := versionIDFromKey(target.BundleObjectKey)
 	if versionID == "" {
-		if resolved, versionErr := service.practiceVersionID(contextValue, capability, command.QuestionID); versionErr == nil {
-			versionID = resolved
-		} else {
-			service.logger.Warn("resolve practice version for stubs", "error", versionErr)
-		}
+		versionID = question.QuestionVersionID
 	}
 	if versionID != "" {
 		composed, wrapped, composeErr := service.composeFor(contextValue, versionID, command.Language, command.Source)
@@ -313,23 +304,19 @@ func (service *Service) StartPractice(contextValue context.Context, capability c
 	return id, nil
 }
 
-func (service *Service) practiceKind(contextValue context.Context, capability centralauthz.Capability, questionID string) (string, error) {
+// lookUpPractice reads what starting a run needs to know about a practice problem.
+func (service *Service) lookUpPractice(contextValue context.Context, capability centralauthz.Capability, questionID string) (storedPracticeQuestion, error) {
+	var question storedPracticeQuestion
 	raw, err := service.practiceJSON(contextValue, capability, func(transaction pgx.Tx) (json.RawMessage, error) {
 		return service.store.GetPracticeQuestion(contextValue, transaction, questionID)
 	})
 	if err != nil {
-		return "", err
-	}
-	var question struct {
-		Kind string `json:"kind"`
+		return question, err
 	}
 	if err := json.Unmarshal(raw, &question); err != nil {
-		return "", fmt.Errorf("decode practice kind: %w", err)
+		return question, fmt.Errorf("decode practice question: %w", err)
 	}
-	if question.Kind == "" {
-		return "coding", nil
-	}
-	return question.Kind, nil
+	return question, nil
 }
 
 func (service *Service) startPracticeMcq(contextValue context.Context, capability centralauthz.Capability, command StartPractice) (string, error) {
@@ -386,21 +373,6 @@ func (service *Service) readSealed(contextValue context.Context, reference Bundl
 		return nil, fmt.Errorf("decrypt %s: %w", reference.ObjectKey, err)
 	}
 	return plaintext, nil
-}
-
-// practiceVersionID is the published version a practice problem currently resolves to.
-func (service *Service) practiceVersionID(contextValue context.Context, capability centralauthz.Capability, questionID string) (string, error) {
-	raw, err := service.practiceJSON(contextValue, capability, func(transaction pgx.Tx) (json.RawMessage, error) {
-		return service.store.GetPracticeQuestion(contextValue, transaction, questionID)
-	})
-	if err != nil {
-		return "", err
-	}
-	var stored storedPracticeQuestion
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		return "", err
-	}
-	return stored.QuestionVersionID, nil
 }
 
 var versionInKey = regexp.MustCompile(`question-versions/([0-9a-fA-F-]{36})/`)

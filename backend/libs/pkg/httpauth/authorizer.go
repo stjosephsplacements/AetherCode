@@ -96,10 +96,6 @@ func (authorizer *Authorizer) authorize(
 		// (policy denial, mTLS failure, stale projection, ...).
 		slog.WarnContext(contextValue, "authorization denied", "request_id", requestID,
 			"action", action, "resource_type", resourceType, "error", err)
-		if centralauthz.IsMFARequired(err) {
-			return Decision{}, apperrors.New(apperrors.CodeMFARequired,
-				"this operation requires recent MFA verification")
-		}
 		return Decision{}, apperrors.New(apperrors.CodeForbidden, "authorization denied")
 	}
 	return Decision{PrincipalID: principalID, RequestID: requestID, Capability: centralDecision.Capability}, nil

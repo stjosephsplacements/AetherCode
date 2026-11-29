@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCheck } from "./api-types";
-import { checkStatus, firstProblem, isVerified, newestFirst, passedCount } from "./model-checks";
+import { checkStatus, firstProblem, isVerified, isWritten, languageStatus, newestFirst, passedCount, solutionStarter } from "./model-checks";
 
 const unit = (n: number, verdict = "accepted") => ({ unit_number: n, verdict, weight: 1 });
 const check = (patch: Partial<ModelCheck>): ModelCheck => ({
@@ -40,5 +40,26 @@ describe("model checks", () => {
   it("points at the first failing test in words", () => {
     expect(firstProblem(check({ units: [unit(0), unit(1, "time_limit_exceeded")] }))).toMatch(/^Test 2: .*time limit/);
     expect(firstProblem(check({}))).toBeNull();
+  });
+});
+
+describe("model solutions per language", () => {
+  it("counts a solution only once it differs from the starter comment", () => {
+    expect(isWritten(null, "python")).toBe(false);
+    expect(isWritten(solutionStarter("python"), "python")).toBe(false);
+    expect(isWritten("print(1)", "python")).toBe(true);
+  });
+
+  it("reads each language from its own latest check", () => {
+    const checks = [
+      check({ id: "old", requested_at: "2026-11-01T09:00:00Z", verdict: "wrong_answer" }),
+      check({ id: "new" }),
+      check({ id: "c", language: "c", verdict: "wrong_answer" }),
+      check({ id: "go", language: "go", current: false }),
+    ];
+    expect(languageStatus(checks, "python3")).toBe("passed");
+    expect(languageStatus(checks, "c")).toBe("failed");
+    expect(languageStatus(checks, "go")).toBe("stale");
+    expect(languageStatus(checks, "java")).toBe("none");
   });
 });

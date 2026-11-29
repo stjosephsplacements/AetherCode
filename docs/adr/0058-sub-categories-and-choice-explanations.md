@@ -47,6 +47,10 @@ The folder view shows top-level categories as folders, and opening one shows its
 sub-categories as folders above its questions. A breadcrumb replaces the back button. The
 question wizard's category picker becomes a grouped list (parent, then its children).
 
+Amended 2026-11-28: the folder cards became a folder list beside the questions. A folder
+lists its own questions and its sub-folders', the breadcrumb and the `?folder=` address stay,
+and "All questions" is the starting view.
+
 ### Option explanations
 
 `question_versions` gains `choice_explanations jsonb`, null or an array the same length as

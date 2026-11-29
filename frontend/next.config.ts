@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-// The live-update socket is same-origin in production, which 'self' covers. For local
-// development it is served from the gateway's own address, so that origin is allowed too.
-// Other machines on the network (DEV_ORIGINS) reach that gateway at their own address for it.
+// The live-update socket is same-origin: the reverse proxy sends /api/realtime to the gateway in production, and
+// the dev server does it below. A build may name another address in NEXT_PUBLIC_REALTIME_URL, which is then
+// allowed too; other machines on the network (DEV_ORIGINS) reach that gateway at their own address for it.
 const developmentHosts = isDev
   ? (process.env.DEV_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean).map((origin) => new URL(origin).hostname)
   : [];
@@ -78,6 +78,12 @@ const nextConfig: NextConfig = {
       { source: "/placement/staff", destination: "/admin/placement/officers", permanent: false },
     ];
   },
+  // In development there is no reverse proxy, so the dev server carries the live-update socket to the gateway. The
+  // browser then needs only this port, which also holds when it reaches the server through a single forwarded port.
+  async rewrites() {
+    const gateway = process.env.GATEWAY_URL?.replace(/\/+$/, "");
+    return { beforeFiles: isDev && gateway ? [{ source: "/api/realtime", destination: `${gateway}/api/realtime` }] : [], afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [
       {
@@ -89,6 +95,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
+      // Uploaded logos may be SVG: opened on their own they run nothing. Listed after the catch-all, so it wins.
+      { source: "/branding/logo", headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; style-src 'unsafe-inline'" }] },
       { source: "/auth/reset-password/:path*", headers: resetPageHeaders },
       { source: "/auth/forgot-password/:path*", headers: resetPageHeaders },
       {

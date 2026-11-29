@@ -4,14 +4,15 @@ import { CircleNotch, PencilSimple } from "@phosphor-icons/react/ssr";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Field, FormMessage, Select, TextArea, TextInput, type ActionState } from "@/components/staff/form";
+import { StatementField } from "@/components/staff/statement-field";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogCancel, DialogContent, DialogTrigger, dialogFooter } from "@/components/ui/dialog";
 
 export type EditField = {
   name: string;
   label: string;
   value: string;
-  kind?: "text" | "textarea" | "number" | "datetime" | "select";
+  kind?: "text" | "textarea" | "statement" | "number" | "datetime" | "select";
   options?: { value: string; label: string }[];
   hint?: string;
   /** A blank value is allowed (and sent) for this field. */
@@ -71,9 +72,9 @@ export function EditDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent title={title} description={description}>
+      <DialogContent title={title} description={description} className={fields.some((field) => field.kind === "statement") ? "w-[min(94vw,1040px)]" : undefined}>
         <form
-          className="space-y-4 p-6"
+          className="min-h-0 space-y-4 overflow-y-auto p-6 pt-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (!ready || pending) return;
@@ -91,6 +92,7 @@ export function EditDialog({
               setValues((previous) => ({ ...previous, [field.name]: value }));
               setError(null);
             };
+            if (field.kind === "statement") return <StatementField key={field.name} id={id} value={current(field)} onChange={set} />;
             return (
               <Field key={field.name} label={field.label} htmlFor={id} hint={field.hint}>
                 {field.kind === "textarea" ? (
@@ -118,12 +120,8 @@ export function EditDialog({
             );
           })}
           <FormMessage state={{ error }} />
-          <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost">
-                Cancel
-              </Button>
-            </DialogClose>
+          <div className={dialogFooter}>
+            <DialogCancel />
             <Button type="submit" disabled={!ready || pending}>
               {pending && <CircleNotch className="animate-spin" />}
               Save changes

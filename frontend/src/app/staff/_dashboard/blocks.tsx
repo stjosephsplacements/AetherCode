@@ -1,13 +1,14 @@
-import { Flag } from "@phosphor-icons/react/ssr";
+import { ArrowsOut, Flag } from "@phosphor-icons/react/ssr";
+import Link from "next/link";
 import { ExamPeek, examState } from "@/components/staff/exam-peek";
 import { Table } from "@/components/staff/page-header";
 import { Badge } from "@/components/ui/card";
-import { type Expand, Tile } from "@/components/staff/tile";
 import type { AuditEntry, ExamVersion } from "@/lib/api-types";
 import { auditAction } from "@/lib/audit";
 import type { ExamWithVersion } from "@/lib/server/exams";
 import { PASS_SHARE } from "@/lib/results";
 import { TIME_ZONE, cn, formatDateTime, formatDuration, formatTime, formatWindow } from "@/lib/utils";
+import { type Expand, ExpandDialog } from "./figure";
 
 export type Scheduled = ExamWithVersion & { version: ExamVersion; college?: { id: string; name: string } };
 /** Who is where in a live exam, from its monitor. */
@@ -44,20 +45,34 @@ function Tip({ label, children, className, style }: { label: string; children: R
   );
 }
 
-const DOT = { good: "bg-success", warn: "bg-warning", bad: "bg-danger" };
-
-/** A single number with a line of context. */
-export function FigureTile({ label, value, note, tone, expand, className }: { label: string; value: string; note: string; tone?: keyof typeof DOT; expand?: Expand; className?: string }) {
+/** A titled card. When there is more than it shows, its corner button opens all of it. */
+function Panel({ title, note, expand, href, link, className, children }: { title: string; note?: string; expand?: Expand; href?: string; link?: string; className?: string; children: React.ReactNode }) {
   return (
-    <Tile label={label} expand={expand} className={className}>
-      <p className="mt-auto flex items-center gap-2.5 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink">
-        {tone && <span aria-hidden className={cn("size-2 rounded-pill", DOT[tone])} />}
-        {value}
-      </p>
-      <p className="mt-2 truncate text-[12.5px] text-ink-muted">{note}</p>
-    </Tile>
+    <section aria-label={title} className={cn("flex min-w-0 flex-col rounded-panel border border-line bg-surface", className)}>
+      <div className="flex items-start justify-between gap-4 px-6 py-5">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+          {note && <p className="mt-1 text-[13px] text-ink-muted">{note}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {href && link && (
+            <Link href={href} className="text-[13px] font-medium text-brand hover:underline">
+              {link}
+            </Link>
+          )}
+          {expand && (
+            <ExpandDialog expand={expand} label={`Expand ${title.toLowerCase()}`} className="-my-1.5 -mr-2 grid size-8 place-items-center rounded-[8px] text-ink-subtle transition-colors hover:bg-hover hover:text-ink">
+              <ArrowsOut className="size-4" />
+            </ExpandDialog>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col border-t border-line px-6 py-5">{children}</div>
+    </section>
   );
 }
+
+const Quiet = ({ children }: { children: React.ReactNode }) => <p className="my-auto text-center text-[13.5px] text-ink-muted">{children}</p>;
 
 function FloorBar({ floor }: { floor: Floor }) {
   const segments = [
@@ -112,34 +127,35 @@ function FloorList({ floors, now }: { floors: Floor[]; now: number }) {
   );
 }
 
-/** The lead tile: how many are writing right now, and each open exam's floor. */
+/** The lead card: how many are writing right now, and each open exam's floor. */
 export function LiveTile({ floors, next, now, className }: { floors: Floor[]; next: Scheduled | undefined; now: number; className?: string }) {
   const writing = floors.reduce((sum, floor) => sum + floor.writing, 0);
   const submitted = floors.reduce((sum, floor) => sum + floor.submitted, 0);
   const live = floors.length > 0;
   return (
-    <Tile
-      label={live ? "Live now" : "Exam floor"}
-      live={live}
-      className={className}
-      expand={live ? { title: "Live exams", description: "Every open exam, as its monitor sees it.", content: <FloorList floors={floors} now={now} /> } : undefined}
+    <Panel
+      title={live ? "Live now" : "Exam floor"}
+      className={cn(live && "border-neon/40", className)}
+      expand={floors.length > 3 ? { title: "Live exams", description: "Every open exam, as its monitor sees it.", content: <FloorList floors={floors} now={now} /> } : undefined}
     >
-      <p className={cn("text-[56px] font-semibold leading-none tracking-[-0.04em] tabular-nums", live ? "text-brand" : "text-ink")}>{writing}</p>
-      <p className="mt-2 text-sm text-ink-muted">{live ? `writing in ${floors.length} live ${floors.length === 1 ? "exam" : "exams"}, ${submitted} submitted` : "writing now. No exam is open."}</p>
-      <div className="mt-6 flex flex-1 flex-col justify-end">
-        {live ? (
+      <p className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">{live ? `${writing} writing now.` : "No exam is open."}</p>
+      {live ? (
+        <>
+          <p className="mb-5 mt-1 text-[13.5px] text-ink-muted">
+            {floors.length} live {floors.length === 1 ? "exam" : "exams"}, {submitted} submitted.
+          </p>
           <FloorList floors={floors.slice(0, 3)} now={now} />
-        ) : next ? (
-          <ExamPeek exam={next} now={now} className="block w-full rounded-control border border-line px-4 py-3 transition-colors hover:border-line-strong hover:bg-hover">
-            <span className="block font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">Next to open</span>
-            <span className="mt-1 block truncate text-[15px] font-semibold text-ink">{next.version.title}</span>
-            <span className="mt-0.5 block text-[13px] text-ink-muted">{formatDateTime(next.version.opens_at)}</span>
-          </ExamPeek>
-        ) : (
-          <p className="text-[13px] text-ink-subtle">Nothing is scheduled. Publish an exam to see it here.</p>
-        )}
-      </div>
-    </Tile>
+        </>
+      ) : next ? (
+        <ExamPeek exam={next} now={now} className="mt-4 block w-full rounded-[8px] border border-line px-4 py-3 text-left transition-colors hover:border-line-strong hover:bg-hover">
+          <span className="block text-[12px] text-ink-subtle">Next to open</span>
+          <span className="mt-0.5 block truncate text-[15px] font-semibold text-ink">{next.version.title}</span>
+          <span className="mt-0.5 block text-[13px] text-ink-muted">{formatDateTime(next.version.opens_at)}</span>
+        </ExamPeek>
+      ) : (
+        <p className="mt-1 text-[13.5px] text-ink-muted">Nothing is scheduled. Publish an exam to see it here.</p>
+      )}
+    </Panel>
   );
 }
 
@@ -229,14 +245,16 @@ function TimelineChart({ start, now, exams }: { start: number; now: number; exam
 export function TimelineTile({ start, now, exams, className }: { start: number; now: number; exams: Scheduled[]; className?: string }) {
   const shown = 5;
   return (
-    <Tile
-      label={`Exam windows, next ${DAYS} days`}
+    <Panel
+      title={`Exam windows, next ${DAYS} days`}
+      note={exams.length > shown ? `${exams.length - shown} more when expanded.` : undefined}
+      href="/staff/calendar"
+      link="Calendar"
       className={className}
       expand={exams.length > shown ? { title: "Exam windows", description: `All ${exams.length} published exams over the next ${DAYS} days.`, content: <TimelineChart start={start} now={now} exams={exams} /> } : undefined}
     >
       <TimelineChart start={start} now={now} exams={exams.slice(0, shown)} />
-      {exams.length > shown && <p className="mt-2 font-mono text-[11.5px] text-ink-subtle">+ {exams.length - shown} more, expand to see all</p>}
-    </Tile>
+    </Panel>
   );
 }
 
@@ -267,8 +285,9 @@ function ResultBars({ outcomes, now }: { outcomes: Outcome[]; now: number }) {
 /** Average score of the latest graded exams; the dashed line is the pass mark. */
 export function ResultsTile({ outcomes, now, className }: { outcomes: Outcome[]; now: number; className?: string }) {
   return (
-    <Tile
-      label="Recent results"
+    <Panel
+      title="Recent results"
+      note={outcomes.length ? `Average score; the dashed line is the pass mark, ${percent(PASS_SHARE)}.` : undefined}
       className={className}
       expand={
         outcomes.length
@@ -296,18 +315,8 @@ export function ResultsTile({ outcomes, now, className }: { outcomes: Outcome[];
           : undefined
       }
     >
-      {outcomes.length === 0 ? (
-        <p className="my-auto py-6 text-center text-sm text-ink-muted">No graded exams yet. Results appear once an exam closes.</p>
-      ) : (
-        <>
-          <ResultBars outcomes={outcomes.slice(0, 4)} now={now} />
-          <p className="mt-auto flex items-center gap-2 pt-4 text-[11.5px] text-ink-subtle">
-            <span aria-hidden className="h-3 border-l border-dashed border-ink-muted" />
-            pass mark, {percent(PASS_SHARE)}
-          </p>
-        </>
-      )}
-    </Tile>
+      {outcomes.length === 0 ? <Quiet>No graded exams yet. Results appear once an exam closes.</Quiet> : <ResultBars outcomes={outcomes.slice(0, 4)} now={now} />}
+    </Panel>
   );
 }
 
@@ -336,9 +345,9 @@ function UpcomingList({ exams, now }: { exams: Scheduled[]; now: number }) {
 
 export function UpcomingTile({ exams, now, className }: { exams: Scheduled[]; now: number; className?: string }) {
   return (
-    <Tile label="Coming up" className={className} expand={exams.length > 4 ? { title: "Coming up", description: "Published exams that have not opened yet.", content: <UpcomingList exams={exams} now={now} /> } : undefined}>
-      {exams.length === 0 ? <p className="my-auto py-6 text-center text-sm text-ink-muted">Nothing scheduled.</p> : <UpcomingList exams={exams.slice(0, 4)} now={now} />}
-    </Tile>
+    <Panel title="Coming up" className={className} expand={exams.length > 4 ? { title: "Coming up", description: "Published exams that have not opened yet.", content: <UpcomingList exams={exams} now={now} /> } : undefined}>
+      {exams.length === 0 ? <Quiet>Nothing scheduled.</Quiet> : <UpcomingList exams={exams.slice(0, 4)} now={now} />}
+    </Panel>
   );
 }
 
@@ -351,7 +360,7 @@ function ActivityList({ entries, names, now }: { entries: AuditEntry[]; names: M
             <span className="font-medium">{names.get(entry.principal_id)?.display_name ?? "Unknown account"}</span>
             {!entry.allowed && <span className="ml-1.5 text-danger">refused</span>}
           </p>
-          <span className="font-mono text-[11.5px] text-ink-subtle">{ago(entry.occurred_at, now)}</span>
+          <span className="text-[12px] tabular-nums text-ink-subtle">{ago(entry.occurred_at, now)}</span>
           <p className="col-span-2 truncate text-[12.5px] text-ink-muted">{auditAction(entry)}</p>
         </li>
       ))}
@@ -362,13 +371,15 @@ function ActivityList({ entries, names, now }: { entries: AuditEntry[]; names: M
 /** The latest staff changes, from the audit log. */
 export function ActivityTile({ entries, names, now, className }: { entries: AuditEntry[]; names: Map<string, { display_name?: string }>; now: number; className?: string }) {
   return (
-    <Tile
-      label="Staff activity"
+    <Panel
+      title="Staff activity"
+      href="/staff/audit"
+      link="Audit log"
       className={className}
       expand={entries.length > 4 ? { title: "Staff activity", description: "The latest changes staff made in this college.", content: <ActivityList entries={entries} names={names} now={now} /> } : undefined}
     >
-      {entries.length === 0 ? <p className="my-auto py-6 text-center text-sm text-ink-muted">No staff changes recorded yet.</p> : <ActivityList entries={entries.slice(0, 4)} names={names} now={now} />}
-    </Tile>
+      {entries.length === 0 ? <Quiet>No staff changes recorded yet.</Quiet> : <ActivityList entries={entries.slice(0, 4)} names={names} now={now} />}
+    </Panel>
   );
 }
 

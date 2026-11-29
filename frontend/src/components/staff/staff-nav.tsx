@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretLeft, List, Lock, Moon, Sun } from "@phosphor-icons/react/ssr";
+import { CaretDown, CaretRight, List, Lock, Moon, SidebarSimple, Sun } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Tooltip } from "radix-ui";
@@ -47,58 +47,36 @@ export function navTrail(items: NavItem[], pathname: string): NavItem[] | null {
   return null;
 }
 
-/**
- * File-tree guides: continuous trunk through siblings (`│`), tee into a row (`├──`),
- * curved elbow on the last child (`╰──`).
- */
-function TreeGuides({ last }: { last: boolean }) {
-  if (last) {
-    return (
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-0 top-0 h-1/2 w-3 rounded-bl-[7px] border-b border-l border-line"
-      />
-    );
-  }
-  return (
-    <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-3">
-      <span className="absolute inset-y-0 left-0 w-px bg-line" />
-      <span className="absolute left-0 top-1/2 h-px w-full -translate-y-px bg-line" />
-    </span>
-  );
-}
+// Every row reserves the border the current one shows, so nothing shifts. Rows are taller under a finger.
+const ROW = "flex items-center rounded-control border text-[13.5px] transition-colors max-lg:h-11";
+const CURRENT = "border-neon/40 bg-neon/10 font-medium text-ink";
+const RESTING = "border-transparent text-ink-muted hover:bg-hover hover:text-ink";
 
-function NavLink({
-  item,
-  collapsed,
-  depth,
-  last = true,
-}: {
-  item: NavItem;
-  collapsed: boolean;
-  depth: number;
-  last?: boolean;
-}) {
+function NavLink({ item, collapsed, nested = false }: { item: NavItem; collapsed: boolean; nested?: boolean }) {
   const pathname = usePathname();
   const exact = isNavExact(pathname, item.href);
   const inBranch = isNavBranch(pathname, item);
   const Icon = ICONS[item.icon];
-  const nested = depth > 0;
-  const showChildren = !collapsed && (item.children?.length ?? 0) > 0;
+  const children = collapsed ? [] : (item.children ?? []);
+  // Pages underneath show while you are among them; the caret overrides that either way.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? inBranch;
 
-  const link = item.locked ? (
-    <span
-      aria-disabled="true"
-      title={item.locked}
-      className={cn(
-        "flex h-9 cursor-not-allowed items-center text-[13.5px] text-ink-subtle",
-        collapsed ? "justify-center px-0" : "gap-2.5 px-3",
-        nested && !collapsed && "h-8 pr-3 text-[13px]",
-      )}
-    >
-      <Icon className={cn("shrink-0 opacity-60", nested ? "size-3.5" : "size-4")} />
+  const shape = cn(
+    ROW,
+    collapsed ? "mx-auto size-10 justify-center" : nested ? "h-8 gap-3 px-3 text-[13px]" : "h-9 gap-3 px-3",
+    children.length > 0 && "pr-10",
+  );
+  const content = (
+    <>
+      {!nested && <Icon aria-hidden weight={exact ? "fill" : "regular"} className={cn("size-[17px] shrink-0", exact && "text-neon-text")} />}
       {!collapsed && <span className="truncate">{item.label}</span>}
-      {!collapsed && <Lock className="ml-auto size-3 shrink-0 opacity-70" />}
+    </>
+  );
+  const link = item.locked ? (
+    <span aria-disabled="true" title={item.locked} className={cn(shape, "cursor-not-allowed border-transparent text-ink-subtle")}>
+      {content}
+      {!collapsed && <Lock aria-hidden className="ml-auto size-3 shrink-0" />}
       {!collapsed && <span className="sr-only">{item.locked}</span>}
     </span>
   ) : (
@@ -106,47 +84,44 @@ function NavLink({
       href={item.href}
       aria-current={exact ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}
-      className={cn(
-        "relative flex items-center rounded-control transition-[color,background-color,box-shadow]",
-        collapsed ? "h-9 justify-center" : "h-9 gap-2.5 px-3 text-[13.5px]",
-        nested && !collapsed && "h-8 pr-3 text-[13px]",
-        exact
-          ? "bg-brand-soft font-medium text-ink shadow-[var(--shadow-nav-active)]"
-          : inBranch && depth === 0
-            ? "font-medium text-ink"
-            : "text-ink-muted hover:bg-hover/70 hover:text-ink",
-      )}
+      className={cn(shape, exact ? CURRENT : cn(RESTING, inBranch && !nested && "font-medium text-ink"))}
     >
-      <Icon className={cn("shrink-0", nested ? "size-3.5" : "size-4")} />
-      {!collapsed && <span className="truncate">{item.label}</span>}
+      {content}
     </Link>
   );
 
   return (
-    <li className={cn(nested && !collapsed && "relative pl-3")}>
-      {nested && !collapsed && <TreeGuides last={last} />}
+    <li>
       {collapsed ? (
         <Tooltip.Root>
           <Tooltip.Trigger asChild>{link}</Tooltip.Trigger>
           <Tooltip.Portal>
-            <Tooltip.Content side="right" sideOffset={10} className="z-50 animate-fade border border-line-strong bg-surface px-2.5 py-1.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-overlay)]">
+            {/* Past the rail's own edge, so the card never straddles the border. */}
+            <Tooltip.Content side="right" sideOffset={22} collisionPadding={8} className="z-50 animate-fade rounded-chip border border-line-strong bg-surface px-2.5 py-1.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-overlay)]">
               {item.locked ? `${item.label}: ${item.locked}` : item.label}
             </Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>
       ) : (
-        link
+        <div className="relative">
+          <div className="grid">{link}</div>
+          {children.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Hide" : "Show"} pages under ${item.label}`}
+              onClick={() => setChosen(!open)}
+              className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-chip text-ink-subtle transition-colors hover:bg-hover hover:text-ink max-lg:size-9"
+            >
+              <CaretDown aria-hidden className={cn("size-3.5 transition-transform", open ? "text-neon-text" : "-rotate-90")} />
+            </button>
+          )}
+        </div>
       )}
-      {showChildren && (
-        <ul className="relative ml-5 mt-0.5">
-          {item.children!.map((child, index, all) => (
-            <NavLink
-              key={`${child.href}:${child.label}`}
-              item={child}
-              collapsed={collapsed}
-              depth={depth + 1}
-              last={index === all.length - 1}
-            />
+      {open && children.length > 0 && (
+        <ul className="ml-[21px] mt-0.5 space-y-0.5 border-l border-neon/40 pl-2.5">
+          {children.map((child) => (
+            <NavLink key={`${child.href}:${child.label}`} item={child} collapsed={false} nested />
           ))}
         </ul>
       )}
@@ -155,23 +130,36 @@ function NavLink({
 }
 
 export function StaffNav({ groups, collapsed = false }: { groups: NavGroup[]; collapsed?: boolean }) {
+  const list = (group: NavGroup) => (
+    <ul className="space-y-0.5">
+      {group.items.map((item) => (
+        <NavLink key={`${item.href}:${item.label}`} item={item} collapsed={collapsed} />
+      ))}
+    </ul>
+  );
   return (
     <Tooltip.Provider delayDuration={150} skipDelayDuration={0}>
-      <div className={collapsed ? "space-y-4" : "space-y-6"}>
-        {groups.map((group, index) => (
-          <div key={group.label}>
-            {collapsed ? (
-              index > 0 && <div aria-hidden className="mx-2 mb-4 h-px bg-line" />
-            ) : (
-              <p className="mb-2 px-3 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-subtle">{group.label}</p>
-            )}
-            <ul className="space-y-0.5">
-              {group.items.map((item) => (
-                <NavLink key={item.href} item={item} collapsed={collapsed} depth={0} />
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className={collapsed ? "space-y-3" : "space-y-4"}>
+        {groups.map((group, index) =>
+          collapsed ? (
+            <div key={group.label}>
+              {index > 0 && <div aria-hidden className="mx-3 mb-3 h-px bg-line" />}
+              {list(group)}
+            </div>
+          ) : (
+            // A long console folds away by section.
+            <details key={group.label} open className="group/section">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-chip px-3 py-1.5 text-[11.5px] font-medium text-ink-subtle transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span aria-hidden className="h-px w-2.5 shrink-0 bg-neon" />
+                  <span className="truncate">{group.label}</span>
+                </span>
+                <CaretDown aria-hidden className="size-3 shrink-0 opacity-0 transition group-hover/section:opacity-100 group-[:not([open])]/section:-rotate-90 group-[:not([open])]/section:opacity-100" />
+              </summary>
+              <div className="mt-0.5">{list(group)}</div>
+            </details>
+          ),
+        )}
       </div>
     </Tooltip.Provider>
   );
@@ -211,14 +199,14 @@ export function StaffPath({ groups }: { groups: NavGroup[] }) {
   }
 
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 truncate font-mono text-[12.5px]">
+    <nav aria-label="Breadcrumb" className="min-w-0 truncate text-[13.5px]">
       {crumbs.map((crumb, index) => {
         const last = index === crumbs.length - 1;
         return (
           <span key={`${crumb.href}:${crumb.label}`}>
-            {index > 0 && <span className="px-1.5 text-ink-subtle">/</span>}
+            {index > 0 && <CaretRight aria-hidden className="mx-1.5 inline size-3 text-ink-subtle" />}
             {last ? (
-              <span aria-current="page" className="text-ink">
+              <span aria-current="page" className="font-medium text-ink">
                 {crumb.label}
               </span>
             ) : (
@@ -242,87 +230,12 @@ export function StaffMenu({ groups, college, title }: { groups: NavGroup[]; coll
         <List className="size-[18px]" />
       </DialogTrigger>
       <DialogContent title={title ?? "Menu"} className="!fixed !inset-auto !left-3 !top-3 !w-[min(calc(100vw-24px),320px)] !max-h-[calc(100dvh-24px)] !translate-x-0 !translate-y-0 !rounded-panel border border-line">
-        {college && <div className="mb-1 border-b border-line px-5 pb-3">{college}</div>}
-        <nav aria-label="Main" className="space-y-5 overflow-y-auto px-3 pb-5" onClick={(event) => (event.target as Element).closest("a") && setOpen(false)}>
-          {groups.map((group) => (
-            <div key={group.label}>
-              <p className="mb-1.5 px-3 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-subtle">{group.label}</p>
-              <ul className="space-y-0.5">
-                {group.items.map((item) => (
-                  <MobileNavBranch key={`${item.href}:${item.label}`} item={item} depth={0} />
-                ))}
-              </ul>
-            </div>
-          ))}
+        {college && <div className="border-b border-line px-3 pb-3">{college}</div>}
+        <nav aria-label="Main" className="overflow-y-auto px-3 py-3" onClick={(event) => (event.target as Element).closest("a") && setOpen(false)}>
+          <StaffNav groups={groups} />
         </nav>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function MobileNavBranch({ item, depth, last = true }: { item: NavItem; depth: number; last?: boolean }) {
-  const nested = depth > 0;
-  return (
-    <li className={cn(nested && "relative pl-3")}>
-      {nested && <TreeGuides last={last} />}
-      <MobileNavLink href={item.href} label={item.label} icon={item.icon} locked={item.locked} nested={nested} />
-      {item.children && item.children.length > 0 && (
-        <ul className="relative ml-5 mt-0.5">
-          {item.children.map((child, index, all) => (
-            <MobileNavBranch
-              key={`${child.href}:${child.label}`}
-              item={child}
-              depth={depth + 1}
-              last={index === all.length - 1}
-            />
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-}
-
-function MobileNavLink({
-  href,
-  label,
-  icon,
-  locked,
-  nested,
-}: {
-  href: string;
-  label: string;
-  icon: keyof typeof ICONS;
-  locked?: string;
-  nested: boolean;
-}) {
-  const pathname = usePathname();
-  const current = isNavExact(pathname, href);
-  const Icon = ICONS[icon];
-  if (locked) {
-    return (
-      <span
-        className={cn("flex items-center gap-2.5 py-2.5 pr-3 text-[15px] text-ink-subtle", nested ? "pl-2" : "px-3")}
-        title={locked}
-      >
-        <Icon className="size-4 shrink-0 opacity-60" />
-        <span className="truncate">{label}</span>
-        <Lock className="ml-auto size-3.5 shrink-0" />
-      </span>
-    );
-  }
-  return (
-    <Link
-      href={href}
-      aria-current={current ? "page" : undefined}
-      className={cn(
-        "relative flex items-center gap-2.5 rounded-control py-2.5 pr-3 text-[15px] transition-[color,background-color,box-shadow]",
-        nested ? "pl-2" : "px-3",
-        current ? "bg-brand-soft font-medium text-ink shadow-[var(--shadow-nav-active)]" : "text-ink-muted active:bg-hover",
-      )}
-    >
-      <Icon className="size-4 shrink-0" />
-      <span className="truncate">{label}</span>
-    </Link>
   );
 }
 
@@ -353,7 +266,7 @@ export function SidebarCollapse({ collapsed, onToggle }: { collapsed: boolean; o
       title={`${collapsed ? "Expand" : "Collapse"} sidebar (Ctrl+B)`}
       className="grid size-8 place-items-center rounded-control text-ink-subtle transition-colors hover:bg-hover hover:text-ink"
     >
-      <CaretLeft className={cn("size-4 transition-transform", collapsed && "rotate-180")} />
+      <SidebarSimple className="size-[17px]" />
     </button>
   );
 }

@@ -1,11 +1,3 @@
-/** Two letters for an avatar: the first and last word of the name, else the start of the roll number. */
-export function initials(name: string, roll: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return roll.slice(0, 2).toUpperCase();
-  const letters = words.length === 1 ? words[0]!.slice(0, 2) : `${words[0]![0]}${words[words.length - 1]![0]}`;
-  return letters.toUpperCase();
-}
-
 /** An Indian mobile number as "+91 98765 43210"; anything else is shown as typed. */
 export function formatPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");

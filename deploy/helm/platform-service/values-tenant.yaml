@@ -29,6 +29,8 @@ config:
 
 secretEnv:
   - name: TENANT_DB_PASSWORD
+  - name: MINIO_ROOT_USER
+  - name: MINIO_ROOT_PASSWORD
 
 env:
   - name: TENANT_DATABASE_URL
@@ -43,8 +45,29 @@ env:
     value: "2"
   - name: TENANT_PROJECTION_DB_MIN_CONNS
     value: "1"
+  # College and platform logos (ADR-0059).
+  - name: TENANT_STORAGE_ENDPOINT
+    value: "{{ .Values.global.minioEndpoint }}"
+  - name: TENANT_STORAGE_ACCESS_KEY
+    value: "$(MINIO_ROOT_USER)"
+  - name: TENANT_STORAGE_SECRET_KEY
+    value: "$(MINIO_ROOT_PASSWORD)"
+  - name: TENANT_STORAGE_BUCKET
+    value: "aethercode"
+  - name: TENANT_STORAGE_USE_SSL
+    value: "{{ .Values.global.minioUseSSL }}"
 
 networkPolicy:
   allowFrom:
     - service: gateway
       ports: [8080]
+  egress:
+    extraRules:
+      - to:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/part-of: aethercode
+                app.kubernetes.io/name: minio
+        ports:
+          - protocol: TCP
+            port: 9000

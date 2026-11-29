@@ -54,8 +54,6 @@ keyring="${keyring%,}]"
   echo "IDENTITY_ACCESS_TOKEN_PRIVATE_KEY_BASE64=${identity_seed}"
   echo "IDENTITY_ASSERTION_PUBLIC_KEYS={\"${identity_key_id}\":\"${identity_public}\"}"
   echo "IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64=$(b64 32)"
-  echo "IDENTITY_MFA_KEY_REFERENCE=local-mfa-1"
-  echo "IDENTITY_MFA_MASTER_KEYS_JSON={\"local-mfa-1\":\"$(b64 32)\"}"
   # One local KMS key for every service that encrypts or decrypts platform
   # objects (stand-in for a single managed KMS).
   echo "PLATFORM_KMS_LOCAL_KEY=$(b64 32)"

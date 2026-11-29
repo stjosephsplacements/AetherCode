@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	centralauthz "github.com/stjosephsplacements/AetherCode/libs/pkg/authz"
 	"github.com/stjosephsplacements/AetherCode/libs/pkg/telemetry"
 	authzv1 "github.com/stjosephsplacements/AetherCode/libs/proto/gen/go/aethercode/authz/v1"
 	"github.com/stjosephsplacements/AetherCode/services/user/internal/app"
@@ -56,15 +55,11 @@ func (server *Server) Authorize(contextValue context.Context, request *authzv1.A
 	if err != nil {
 		var validationError *app.ValidationError
 		var authenticationError app.AuthenticationError
-		var mfaRequired app.MFARequiredError
 		if errors.As(err, &validationError) {
 			return nil, status.Error(codes.InvalidArgument, validationError.Error())
 		}
 		if errors.As(err, &authenticationError) {
 			return nil, status.Error(codes.Unauthenticated, authenticationError.Error())
-		}
-		if errors.As(err, &mfaRequired) {
-			return nil, centralauthz.MFARequiredStatus(mfaRequired.Error())
 		}
 		return nil, status.Error(codes.Unavailable, fmt.Sprintf("authorization decision unavailable: %v", err))
 	}

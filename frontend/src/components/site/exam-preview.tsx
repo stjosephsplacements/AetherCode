@@ -68,7 +68,7 @@ export function ExamPreview() {
           <Clock className="size-3.5 text-ink-subtle" />
           42:17
         </span>
-        <span className="rounded-chip border border-line-strong px-2.5 py-1 text-[12.5px]">End test</span>
+        <span className="whitespace-nowrap rounded-chip border border-line-strong px-2.5 py-1 text-[12.5px]">End test</span>
       </div>
 
       <div className="grid md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
@@ -92,10 +92,10 @@ export function ExamPreview() {
               Saved
             </span>
           </div>
-          <pre className="flex-1 overflow-hidden px-0 py-4 font-mono text-[13px] leading-6">
+          <pre className="flex-1 overflow-hidden px-0 py-4 font-mono text-[11.5px] leading-6 sm:text-[13px]">
             {CODE.map((line, index) => (
               <div key={index} className="flex">
-                <span className="w-10 shrink-0 select-none pr-4 text-right text-ink-subtle/60">{index + 1}</span>
+                <span className="w-8 shrink-0 select-none pr-3 text-right text-ink-subtle/60 sm:w-10 sm:pr-4">{index + 1}</span>
                 <span className="whitespace-pre">
                   {line.map(([tone, text], part) => (
                     <span key={part} className={TONE[tone]}>
@@ -135,14 +135,14 @@ export function ExamPreview() {
               </div>
               <div className="h-[52px]" />
             </div>
-            <div className="flex items-center gap-2 border-t border-line px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
               <span data-state="summary" className="text-[13px] font-medium text-success">
                 2 of 2 sample tests passed
               </span>
-              <span data-run className="ml-auto rounded-chip border border-line-strong px-3 py-1.5 text-[13px] font-medium">
+              <span data-run className="ml-auto whitespace-nowrap rounded-chip border border-line-strong px-3 py-1.5 text-[13px] font-medium">
                 Run code
               </span>
-              <span className="rounded-chip bg-brand px-3 py-1.5 text-[13px] font-medium text-brand-ink">Submit code</span>
+              <span className="whitespace-nowrap rounded-chip bg-brand px-3 py-1.5 text-[13px] font-medium text-brand-ink">Submit code</span>
             </div>
           </div>
         </div>

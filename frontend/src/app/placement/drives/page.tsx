@@ -33,7 +33,7 @@ export default async function PlacementDrivesPage() {
   }
   return (
     <div className="animate-enter">
-      <PageHeader title="Consortium drives" description="Cross-college leaderboards for students on a placement track (ADR-0081 C)." />
+      <PageHeader title="Consortium drives" description="Cross-college leaderboards for students on a placement track." />
       {tracks.length === 0 ? (
         <p className="text-sm text-ink-muted">Add a placement track first.</p>
       ) : (

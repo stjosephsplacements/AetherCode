@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Details, blankDetails, blankTest, choicesProblem, cleanTags, detailsProblem, explanationsBody, marksShare, normalizeTag, prepareTests, slugOf, slugify, summarizeTests, testsProblem, withNewline } from "./model";
+import { type Details, blankDetails, blankTest, choicesProblem, cleanTags, detailsProblem, explanationsBody, marksShare, normalizeTag, prepareTests, slugOf, slugify, summarizeTests, testsProblem, withNewline, questionPath } from "./model";
 
 const valid: Details = { ...blankDetails(["python3"], "018f4b0d-08f8-7c09-9ba7-efdf9c220c01"), title: "Sum of two numbers", prompt: "Print a + b." };
 
@@ -153,5 +153,12 @@ describe("parseTestZip", () => {
   });
   it("reads its own template", () => {
     expect(parseTestZip(testZipTemplate()).tests?.map((test) => test.sample)).toEqual([true, false]);
+  });
+});
+
+describe("the question path", () => {
+  it("checks code before publishing, and skips the check for multiple choice", () => {
+    expect(questionPath(false).map((step) => step.id)).toEqual(["details", "content", "check", "publish"]);
+    expect(questionPath(true).map((step) => step.label)).toEqual(["Details", "Options", "Publish"]);
   });
 });

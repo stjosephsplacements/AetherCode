@@ -16,6 +16,7 @@ import type { QuestionDetail, QuestionVersion } from "@/lib/api-types";
 import { listCategories } from "@/lib/server/categories";
 import { actionError } from "@/lib/server/actions";
 import { gateway } from "@/lib/server/gateway";
+import { mathText, toPlatformMarkdown } from "@/lib/statement-format";
 
 export type NewQuestion = { details: Details; tests?: TestDraft[]; choices?: Choices };
 export type CreatedDraft = ActionState & { versionId?: string };
@@ -39,7 +40,7 @@ export async function writeNewQuestionDraft(input: NewQuestion): Promise<Created
       body: {
         slug: slugOf(details),
         title: details.title.trim(),
-        prompt_markdown: details.prompt,
+        prompt_markdown: toPlatformMarkdown(details.prompt).markdown,
         difficulty: details.difficulty,
         supported_languages: mcq ? [] : details.languages,
         time_limit_ms: mcq ? 2000 : Math.round(details.timeSeconds * 1000),
@@ -59,10 +60,10 @@ export async function writeNewQuestionDraft(input: NewQuestion): Promise<Created
         method: "PUT",
         body: {
           expected_question_version: version.version,
-          choices: choices.options.map((option) => option.trim()),
+          choices: choices.options.map(mathText),
           correct_choices: choices.correct,
           multiple_choice: choices.multiple,
-          explanations: explanationsBody(choices),
+          explanations: explanationsBody({ ...choices, explanations: choices.explanations.map(mathText) }),
         },
       });
     } else {

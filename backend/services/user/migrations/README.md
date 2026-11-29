@@ -53,3 +53,7 @@ may call), `list_staff_audit` for college administrators, and
 `user.staff_audit_recorded.v1` to the outbox in the same call when the action
 names a college, so the staff console refreshes its activity feed live
 (ADR-0050). The payload is only `{"allowed": bool}`.
+
+`000066_placement_directory_read` gives the placement officer role read access to colleges, placement
+organisations, departments and batches, publishes the directory grant Tenant checks, and republishes every
+officer's grants (ADR-0102). Apply with Tenant `000021`.

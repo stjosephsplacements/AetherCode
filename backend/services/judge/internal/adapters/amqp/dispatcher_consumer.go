@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,19 +17,17 @@ import (
 	"github.com/stjosephsplacements/AetherCode/services/judge/internal/dispatcher"
 )
 
-const (
-	consumerTag   = "judge-dispatcher"
-	prefetchCount = 4
-)
+const consumerTag = "judge-dispatcher"
 
 // Consumer reads admission pointers from the judge admission queue and
-// dispatches each job through the Worker. It reconnects automatically after
-// connection failures.
+// dispatches each job through the Worker, up to concurrency jobs at once. It
+// reconnects automatically after connection failures.
 type Consumer struct {
-	url     string
-	worker  *dispatcher.Worker
-	tracker AdmissionTracker
-	logger  *slog.Logger
+	url         string
+	worker      *dispatcher.Worker
+	tracker     AdmissionTracker
+	concurrency int
+	logger      *slog.Logger
 }
 
 // requeuePause is how long a pointer waits before going back to the queue when it could not be marked consumed.
@@ -42,7 +41,7 @@ type AdmissionTracker interface {
 // NewConsumer validates configuration and creates a Consumer. The rawURL must
 // be the same JUDGE_RABBITMQ_URL used by the admission publisher so that the
 // consumer reads from the same quorum queue.
-func NewConsumer(rawURL string, worker *dispatcher.Worker, tracker AdmissionTracker, logger *slog.Logger) (*Consumer, error) {
+func NewConsumer(rawURL string, worker *dispatcher.Worker, tracker AdmissionTracker, concurrency int, logger *slog.Logger) (*Consumer, error) {
 	if worker == nil {
 		return nil, fmt.Errorf("dispatcher consumer worker is required")
 	}
@@ -56,7 +55,10 @@ func NewConsumer(rawURL string, worker *dispatcher.Worker, tracker AdmissionTrac
 	if tracker == nil {
 		return nil, fmt.Errorf("dispatcher consumer admission tracker is required")
 	}
-	return &Consumer{url: parsed.String(), worker: worker, tracker: tracker, logger: logger}, nil
+	if concurrency < 1 {
+		return nil, fmt.Errorf("dispatcher consumer concurrency must be at least 1")
+	}
+	return &Consumer{url: parsed.String(), worker: worker, tracker: tracker, concurrency: concurrency, logger: logger}, nil
 }
 
 // Start connects to RabbitMQ and dispatches admission messages until ctx is
@@ -91,9 +93,9 @@ func (c *Consumer) runConnection(ctx context.Context) error {
 		return fmt.Errorf("declare judge admission quorum queue: %w", err)
 	}
 
-	// Bound what this consumer holds: with no prefetch the broker pushes the whole queue to the
-	// first consumers, stranding it there if one dies and exhausting broker memory.
-	if err := ch.Qos(prefetchCount, 0, false); err != nil {
+	// Hold only what is being worked on: a pointer waiting here behind a slow job could not be
+	// taken by another replica. This also bounds the jobs in flight, one per unacknowledged pointer.
+	if err := ch.Qos(c.concurrency, 0, false); err != nil {
 		return fmt.Errorf("set dispatcher prefetch: %w", err)
 	}
 	deliveries, err := ch.Consume(admissionQueue, consumerTag, false, false, false, false, nil)
@@ -105,6 +107,9 @@ func (c *Consumer) runConnection(ctx context.Context) error {
 	// A job can run for many seconds. The connection watcher cancels it when the broker goes
 	// away, so the loop reconnects instead of waiting on work whose acknowledgement is lost.
 	jobCtx, cancelJobs := context.WithCancel(ctx)
+	// Deferred calls run last first: cancel the jobs, wait for them to hand their pointers back, then close.
+	var running sync.WaitGroup
+	defer running.Wait()
 	defer cancelJobs()
 	connErr := make(chan error, 1)
 	go func() {
@@ -120,17 +125,33 @@ func (c *Consumer) runConnection(ctx context.Context) error {
 		}
 	}()
 
+	return c.consume(jobCtx, deliveries, connErr, &running)
+}
+
+// consume starts each delivery on its own goroutine, so a slow job does not hold up the ones behind it. The broker's
+// prefetch limit is what bounds how many run at once. It returns when ctx ends or the connection fails.
+func (c *Consumer) consume(ctx context.Context, deliveries <-chan amqp091.Delivery, connErr <-chan error, running *sync.WaitGroup) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			// The watcher cancels ctx right after reporting a lost connection; prefer that report.
+			select {
+			case err := <-connErr:
+				return err
+			default:
+				return ctx.Err()
+			}
 		case err := <-connErr:
 			return err
 		case delivery, open := <-deliveries:
 			if !open {
 				return fmt.Errorf("AMQP delivery channel closed")
 			}
-			c.handleDelivery(jobCtx, delivery)
+			running.Add(1)
+			go func() {
+				defer running.Done()
+				c.handleDelivery(ctx, delivery)
+			}()
 		}
 	}
 }

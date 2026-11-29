@@ -6,4 +6,3 @@ import { homedir } from "node:os";
 const words = readFileSync(process.env.E2E_ADMIN_FILE ?? `${homedir()}/aethercode-admin.txt`, "utf8").trim().split(/\s+/);
 export const adminEmail = words[0]!;
 export const adminPassword = words[1]!;
-export const adminTotpSecret = words[2];

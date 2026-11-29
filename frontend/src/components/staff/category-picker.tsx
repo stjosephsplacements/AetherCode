@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { createCategory } from "@/app/staff/questions/actions";
 import { Field, FormMessage, Select, TextInput } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogCancel, dialogFooter } from "@/components/ui/dialog";
 import type { CategoryRef } from "@/lib/api-types";
 import { inFolderOrder } from "@/lib/categories";
 
@@ -67,14 +67,14 @@ export function CategoryPicker({
         }}
       >
         <DialogTrigger asChild>
-          <Button type="button" variant="secondary" className="h-10 shrink-0">
+          <Button type="button" variant="secondary" className="h-9 shrink-0 !rounded-[8px]">
             <Plus />
             New
           </Button>
         </DialogTrigger>
         <DialogContent title="New category" description="Like Arrays, Strings or DP. Every college's authors can file questions under it.">
           <form
-            className="space-y-4 p-6"
+            className="space-y-4 p-6 pt-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (name.trim()) add();
@@ -96,12 +96,8 @@ export function CategoryPicker({
               </Field>
             )}
             <FormMessage state={{ error }} />
-            <div className="flex justify-end gap-2">
-              <DialogClose asChild>
-                <Button type="button" variant="ghost">
-                  Cancel
-                </Button>
-              </DialogClose>
+            <div className={dialogFooter}>
+              <DialogCancel />
               <Button type="submit" disabled={pending || name.trim() === ""}>
                 {pending && <CircleNotch className="animate-spin" />}
                 Add category

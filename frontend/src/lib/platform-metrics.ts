@@ -24,13 +24,19 @@ const CONTAINERS = 'container!="",container!="POD"';
 const byService = (selector: string) =>
   `label_replace(label_replace(${selector},"service","$1","pod","(.*)-[a-z0-9]+-[a-z0-9]+"),"service","$1","pod","(.*)-[0-9]+")`;
 
+/**
+ * Kubelet samples carry their own timestamps and leave gaps. Without a look back, a gap drops
+ * one pod from its service's sum and memory appears to swing.
+ */
+const WORKING_SET = `last_over_time(container_memory_working_set_bytes{${NS},${CONTAINERS}}[2m])`;
+
 /** Range queries, one chart each. `by` is the label that names a series. */
 export const RANGE_QUERIES = {
   requests: { by: "job", query: `sum by (job) (rate(http_requests_total{${NS}}[1m]))` },
   errors: { by: "job", query: `sum by (job) (rate(http_requests_total{${NS},status=~"5.."}[1m])) / sum by (job) (rate(http_requests_total{${NS}}[1m]))` },
   latency: { by: "job", query: `histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket{${NS}}[2m])))` },
   cpu: { by: "service", query: `sum by (service) (${byService(`rate(container_cpu_usage_seconds_total{${NS},${CONTAINERS}}[2m])`)})` },
-  memory: { by: "service", query: `sum by (service) (${byService(`container_memory_working_set_bytes{${NS},${CONTAINERS}}`)})` },
+  memory: { by: "service", query: `sum by (service) (${byService(WORKING_SET)})` },
   networkIn: { by: "", query: `sum(rate(container_network_receive_bytes_total{${NS}}[2m]))` },
   networkOut: { by: "", query: `sum(rate(container_network_transmit_bytes_total{${NS}}[2m]))` },
   dbInUse: { by: "job", query: `sum by (job) (db_pool_in_use_connections{${NS}})` },
@@ -42,14 +48,15 @@ export const INSTANT_QUERIES = {
   clusterCpu: { by: "", query: `1 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m]))` },
   clusterMemory: { by: "", query: `1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)` },
   restarts24h: { by: "", query: `sum(increase(kube_pod_container_status_restarts_total{${NS}}[24h]))` },
-  podsNotReady: { by: "", query: `count(kube_pod_status_ready{${NS},condition="false"} == 1) or vector(0)` },
+  // A finished job's pod is never "ready"; it is not a problem.
+  podsNotReady: { by: "", query: `count((kube_pod_status_ready{${NS},condition="false"} == 1) unless on (namespace, pod) (kube_pod_status_phase{${NS},phase="Succeeded"} == 1)) or vector(0)` },
   requestRate: { by: "", query: `sum(rate(http_requests_total{${NS}}[1m]))` },
   errorRate: { by: "", query: `sum(rate(http_requests_total{${NS},status=~"5.."}[1m])) / sum(rate(http_requests_total{${NS}}[1m]))` },
   latencyP95: { by: "", query: `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{${NS}}[2m])))` },
   available: { by: "deployment", query: `kube_deployment_status_replicas_available{${NS}}` },
   desired: { by: "deployment", query: `kube_deployment_spec_replicas{${NS}}` },
   cpuNow: { by: "service", query: `sum by (service) (${byService(`rate(container_cpu_usage_seconds_total{${NS},${CONTAINERS}}[2m])`)})` },
-  memoryNow: { by: "service", query: `sum by (service) (${byService(`container_memory_working_set_bytes{${NS},${CONTAINERS}}`)})` },
+  memoryNow: { by: "service", query: `sum by (service) (${byService(WORKING_SET)})` },
   restartsNow: { by: "service", query: `sum by (service) (${byService(`increase(kube_pod_container_status_restarts_total{${NS}}[24h])`)})` },
   requestsNow: { by: "job", query: `sum by (job) (rate(http_requests_total{${NS}}[1m]))` },
   errorsNow: { by: "job", query: `sum by (job) (rate(http_requests_total{${NS},status=~"5.."}[1m])) / sum by (job) (rate(http_requests_total{${NS}}[1m]))` },

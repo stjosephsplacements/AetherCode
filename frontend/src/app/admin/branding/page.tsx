@@ -1,88 +1,81 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import { ActionForm, Field, TextInput } from "@/components/staff/form";
-import { LogoReorderButtons, LogoReorderScope } from "@/components/staff/logo-reorder";
+import Link from "next/link";
+import { card } from "@/app/admin/_dashboard/blocks";
+import { BrandingEditor } from "@/components/branding/branding-editor";
+import { InstitutionMark } from "@/components/institution-mark";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
-import { gateway } from "@/lib/server/gateway";
+import { type Brand as CollegeBrand, brandFor } from "@/lib/server/branding";
+import { brandingSettings } from "@/lib/server/branding-settings";
 import { requireAdmin } from "@/lib/server/staff";
-import { deleteLogo, reorderLogos, saveBranding, uploadLogo } from "./actions";
+import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Platform branding" };
+export const metadata: Metadata = { title: "Branding" };
 
-type BrandingView = {
-  app_name?: string | null;
-  accent_color?: string | null;
-  logos?: { id: string; url?: string; position: number; alt_text: string }[];
-};
+const DEFAULT: CollegeBrand = { name: null, color: null, logoURLs: [] };
+const header = <PageHeader title="Branding" description="The institution name, logos and accent colour for the platform and for each college." />;
 
-export default async function AdminBrandingPage() {
-  await requireAdmin();
-  let view: BrandingView;
+/** The platform's brand and every college's, one editor at a time (ADR-0059). */
+export default async function AdminBrandingPage({ searchParams }: { searchParams: Promise<{ college?: string }> }) {
+  const staff = await requireAdmin();
+  const { college } = await searchParams;
+  const selected = staff.tenants.find((tenant) => tenant.id === college);
+  const scope = selected?.id ?? "";
+
+  let loaded;
   try {
-    view = await gateway<BrandingView>("/tenant/v1/branding/platform");
+    loaded = await Promise.all([brandingSettings(scope), brandFor(null), Promise.all(staff.tenants.map((tenant) => brandFor(tenant.id)))]);
   } catch (error) {
     return (
       <div className="animate-enter">
-        <PageHeader title="Branding" description="Platform-wide default name, accent colour and logos." />
+        {header}
         <LoadError error={error} />
       </div>
     );
   }
-
-  const logos = [...(view.logos ?? [])].sort((left, right) => left.position - right.position);
-  const logoIds = logos.map((logo) => logo.id);
+  const [settings, platform, colleges] = loaded;
+  const entries = [
+    { id: "", href: "/admin/branding", title: "Platform default", brand: platform },
+    ...staff.tenants.map((tenant, index) => ({
+      id: tenant.id,
+      href: `/admin/branding?college=${encodeURIComponent(tenant.id)}`,
+      title: tenant.display_name,
+      brand: colleges[index] ?? DEFAULT,
+    })),
+  ];
 
   return (
-    <div className="animate-enter max-w-2xl space-y-8">
-      <PageHeader
-        title="Platform branding"
-        description="Default college name, accent colour and logos before a college overrides them."
-      />
+    // Fills the work area edge to edge, like the Overview.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Branding</h1>
+        <p className="text-[13px] text-ink-muted">The institution name, logos and accent colour, for the platform and for each college.</p>
+      </header>
 
-      <ActionForm action={saveBranding} submitLabel="Save branding">
-        <Field label="App name" htmlFor="app_name">
-          <TextInput id="app_name" name="app_name" defaultValue={view.app_name ?? ""} placeholder="Shown instead of AetherCode" maxLength={60} />
-        </Field>
-        <Field label="Accent colour" htmlFor="accent_color" hint="#rrggbb mid-tones only; must stay readable on light and dark backgrounds.">
-          <TextInput id="accent_color" name="accent_color" defaultValue={view.accent_color ?? ""} placeholder="#336699" />
-        </Field>
-      </ActionForm>
-
-      <section className="space-y-4 rounded-panel border border-line bg-surface p-5">
-        <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Logos</h2>
-        <p className="text-[13px] text-ink-muted">Up to five PNG, JPEG, WebP or SVG files. SVG uploads are sanitised before storage.</p>
-        <ActionForm action={uploadLogo} submitLabel="Upload logo">
-          <Field label="Logo file" htmlFor="logo">
-            <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="block w-full text-sm" required />
-          </Field>
-          <Field label="Alt text" htmlFor="alt_text">
-            <TextInput id="alt_text" name="alt_text" placeholder="Platform mark" maxLength={200} />
-          </Field>
-        </ActionForm>
-
-        <LogoReorderScope logoIds={logoIds} reorder={reorderLogos}>
-          <ul className="space-y-3">
-            {logos.map((logo, index) => (
-              <li key={logo.id} className="flex items-center gap-4 rounded border border-line p-3">
-                <div className="relative size-12 shrink-0 overflow-hidden rounded bg-canvas">
-                  <Image
-                    src={`/api/tenant/v1/branding/logos/${encodeURIComponent(logo.id)}`}
-                    alt={logo.alt_text || "Logo"}
-                    fill
-                    className="object-contain"
-                    unoptimized
-                  />
-                </div>
-                <div className="min-w-0 flex-1 text-sm text-ink-muted">{logo.alt_text || "Logo"}</div>
-                <LogoReorderButtons index={index} />
-                <ActionForm action={deleteLogo} submitLabel="Remove" submitVariant="secondary">
-                  <input type="hidden" name="logo_id" value={logo.id} />
-                </ActionForm>
+      <div className="grid items-start gap-3 xl:grid-cols-[18rem_minmax(0,1fr)]">
+        <nav aria-label="Brands" className={cn(card, "flex min-w-0 flex-col overflow-hidden")}>
+          <h2 className="px-5 py-4 text-[15px] font-semibold tracking-[-0.01em] text-ink">Brands</h2>
+          <ul className="grid content-start gap-1 border-t border-line p-2 sm:grid-cols-2 xl:grid-cols-1">
+            {entries.map((entry) => (
+              <li key={entry.id || "platform"} className="min-w-0">
+                <Link
+                  href={entry.href}
+                  scroll={false}
+                  aria-current={entry.id === scope ? "page" : undefined}
+                  className={cn("block rounded-control border px-3.5 py-3 transition-colors", entry.id === scope ? "border-neon/40 bg-neon/10" : "border-transparent hover:bg-hover")}
+                >
+                  <span className="block truncate text-[12px] text-ink-muted">{entry.title}</span>
+                  {entry.brand.name || entry.brand.logoURLs.length ? (
+                    <InstitutionMark brand={entry.brand} size={18} className="mt-1.5 justify-start [&>span]:!not-sr-only" />
+                  ) : (
+                    <span className="mt-1.5 block text-[13px] text-ink-subtle">Not set</span>
+                  )}
+                </Link>
               </li>
             ))}
           </ul>
-        </LogoReorderScope>
-      </section>
+        </nav>
+        <BrandingEditor key={scope || "platform"} scope={scope} fallback={scope ? platform : DEFAULT} {...settings} />
+      </div>
     </div>
   );
 }

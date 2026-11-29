@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { Block } from "@/app/staff/exams/[examId]/exam-blocks";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/staff/form";
-import { LoadError, PageHeader, Section } from "@/components/staff/page-header";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { Badge } from "@/components/ui/card";
 import type { ProctorPolicy, ProctorPolicyVersion } from "@/lib/api-types";
 import { violationKindLabel } from "@/lib/proctor-kinds";
 import { GatewayError, gateway } from "@/lib/server/gateway";
 import { listProctorPolicyVersions } from "@/lib/server/proctor-policies";
 import { requireCollege } from "@/lib/server/staff";
-import { cn } from "@/lib/utils";
 import { addDraftVersion, publishVersion } from "../actions";
 import { PolicyBodyFields } from "../policy-fields";
 
@@ -59,22 +58,24 @@ export default async function ProctorPolicyDetailPage({ params }: { params: Prom
   const draftSeed = versions[0]?.policy ?? {};
 
   return (
-    <div className="animate-enter">
-      <Link href="/staff/proctor-policies" className="mb-6 inline-block text-sm text-ink-muted hover:text-ink">
-        ← Proctor policies
-      </Link>
-      <PageHeader title={policy.name} description="Draft a new version, then publish it before attaching it to an exam." />
-      <Section title="Versions">
-        <ul className="space-y-2">
-          {versions.map((version) => (
-            <li key={version.id}>
-              <div className={cn(panel, "flex-row flex-wrap items-center justify-between gap-3 p-4 text-sm")}>
-                <div>
-                  <p className="font-medium text-ink">
-                    Version {version.version_number}{" "}
-                    <Badge tone={VERSION_TONE[version.status]}>{version.status}</Badge>
+    <div className="animate-enter flex flex-col gap-3">
+      <header>
+        <Link href="/staff/proctor-policies" className="text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink">
+          Proctor policies
+        </Link>
+        <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.025em] text-ink [overflow-wrap:anywhere]">{policy.name}</h1>
+        <p className="text-[13px] text-ink-muted">Draft a new version, then publish it before attaching it to an exam.</p>
+      </header>
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Block title="Versions">
+          <ul className="divide-y divide-line border-t border-line">
+            {versions.map((version) => (
+              <li key={version.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 text-sm">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 font-medium text-ink">
+                    Version {version.version_number} <Badge tone={VERSION_TONE[version.status]}>{version.status}</Badge>
                   </p>
-                  <p className="mt-1 text-ink-muted">{summarize(version.policy ?? {})}</p>
+                  <p className="mt-0.5 text-[12.5px] text-ink-muted">{summarize(version.policy ?? {})}</p>
                 </div>
                 {version.status === "draft" ? (
                   <ActionForm action={publishVersion} submitLabel="Publish" submitVariant="secondary">
@@ -82,20 +83,20 @@ export default async function ProctorPolicyDetailPage({ params }: { params: Prom
                     <input type="hidden" name="version_id" value={version.id} />
                   </ActionForm>
                 ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="New draft">
-        <div className={cn(panel, "sm:p-6")}>
-          <ActionForm action={addDraftVersion} submitLabel="Save draft">
-            <input type="hidden" name="policy_id" value={policy.id} />
-            <input type="hidden" name="expected_policy_version" value={policy.version} />
-            <PolicyBodyFields idPrefix="draft" seed={draftSeed} publishLabel="Publish after saving" />
-          </ActionForm>
-        </div>
-      </Section>
+              </li>
+            ))}
+          </ul>
+        </Block>
+        <Block title="New draft">
+          <div className="border-t border-line px-6 py-5">
+            <ActionForm action={addDraftVersion} submitLabel="Save draft">
+              <input type="hidden" name="policy_id" value={policy.id} />
+              <input type="hidden" name="expected_policy_version" value={policy.version} />
+              <PolicyBodyFields idPrefix="draft" seed={draftSeed} publishLabel="Publish after saving" />
+            </ActionForm>
+          </div>
+        </Block>
+      </div>
     </div>
   );
 }

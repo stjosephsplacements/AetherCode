@@ -1,17 +1,17 @@
 "use client";
 
-import { Megaphone, Timer } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { LocalPager } from "@/components/staff/pager";
-import { EmptyState, Section, Table } from "@/components/staff/page-header";
+import { Table } from "@/components/staff/page-header";
 import { ActionForm, Checkbox, Field, FormMessage, SubmitButton, TextArea, TextInput, initialActionState } from "@/components/staff/form";
-import { Badge, Panel } from "@/components/ui/card";
+import { Badge } from "@/components/ui/card";
 import type { ExamMonitor, MonitorCandidate } from "@/lib/api-types";
 import { LiveRefresh } from "@/lib/client/realtime";
 import { paginate } from "@/lib/paginate";
 import { formatCountdown, useNow } from "@/lib/client/use-now";
 import { formatDateTime, formatScoreText, formatTime } from "@/lib/utils";
+import { Blank, Block, Figures } from "../exam-blocks";
 import { extendTime, postAnnouncement, setIntegrity, setResultsRelease } from "./actions";
 
 type Tone = "neutral" | "success" | "warning" | "danger" | "brand";
@@ -51,12 +51,15 @@ export function MonitorBoard({
   monitor,
   rollNumber,
   authorNames = {},
+  cameras,
 }: {
   examId: string;
   versionId: string;
   monitor: ExamMonitor;
   rollNumber: Record<string, string>;
   authorNames?: Record<string, string>;
+  /** The camera grid, placed under the students. */
+  cameras: React.ReactNode;
 }) {
   const now = useNow(1000);
   const [studentPage, setStudentPage] = useState(1);
@@ -80,141 +83,146 @@ export function MonitorBoard({
     </>
   );
 
+  const full = "w-full !rounded-[8px]";
+
   return (
     <>
       <LiveRefresh topics={["attempts", "grading"]} fallbackSeconds={15} />
-      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[
-          ["Assigned", counts.assigned],
-          ["In progress", counts.inProgress],
-          ["Handed in", counts.finished],
-          ["Not started", counts.notStarted],
-        ].map(([label, value]) => (
-          <Panel key={label} className="px-4 py-3.5">
-            <p className="text-xs text-ink-muted">{label}</p>
-            <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">{value}</p>
-          </Panel>
-        ))}
-      </div>
+      <Figures
+        items={[
+          { label: "Assigned", value: counts.assigned },
+          { label: "In progress", value: counts.inProgress },
+          { label: "Handed in", value: counts.finished },
+          { label: "Not started", value: counts.notStarted },
+        ]}
+      />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel className="p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-ink">
-            <Timer className="size-4 text-brand" />
-            Extra time for everyone
-          </h2>
-          <ActionForm action={extendTime} submitLabel="Add time">
-            {hidden}
-            <Field label="Minutes" htmlFor="extend-all" hint="Added to every attempt still in progress, for example after a lab outage.">
-              <TextInput id="extend-all" name="minutes" type="number" min={1} max={240} defaultValue={10} required />
-            </Field>
-          </ActionForm>
-        </Panel>
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Block title="Students">
+            {rows.length === 0 ? (
+              <Blank title="Nobody is assigned yet." className="border-t border-line">
+                Assign a batch to this exam in its setup page.
+              </Blank>
+            ) : (
+              <Table flush head={["Roll number", "Status", "Time left", "Answered", "Flags", "Score", ""]}>
+                {students.rows.map(({ candidate, roll, status }) => (
+                  <tr key={candidate.candidate_id}>
+                    <td className="px-4 py-2.5 font-mono text-[13px] text-ink">
+                      {candidate.attempt_id ? (
+                        <Link href={`/staff/exams/${examId}/attempts/${candidate.attempt_id}`} className="underline underline-offset-4">
+                          {roll}
+                        </Link>
+                      ) : (
+                        roll
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink-muted">
+                      {status.inProgress && candidate.submission_deadline && now !== null
+                        ? formatCountdown(Date.parse(candidate.submission_deadline) - now)
+                        : candidate.submitted_at
+                          ? formatDateTime(candidate.submitted_at)
+                          : "-"}
+                    </td>
+                    <td className="px-4 py-2.5 tabular-nums text-ink">{candidate.attempt_id ? candidate.items_answered : "-"}</td>
+                    <td className="px-4 py-2.5">
+                      {candidate.flags > 0 ? (
+                        <Badge tone={candidate.flags >= 5 ? "danger" : "warning"} title="Left the window, left fullscreen or pasted from outside">
+                          {candidate.flags}
+                        </Badge>
+                      ) : (
+                        <span className="text-ink-subtle">-</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink">
+                      {candidate.score === null ? "-" : formatScoreText(Number(candidate.score))}
+                      {candidate.maximum_score !== null && <span className="text-ink-muted"> / {formatScoreText(Number(candidate.maximum_score))}</span>}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {status.inProgress && candidate.attempt_id && <ExtendOne hidden={hidden} attemptId={candidate.attempt_id} roll={roll} />}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+            {students.pages > 1 && (
+              <div className="border-t border-line px-6 pb-3">
+                <LocalPager meta={students} onPage={setStudentPage} noun="students" />
+              </div>
+            )}
+          </Block>
+          {cameras}
+        </div>
 
-        <Panel className="p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-ink">
-            <Megaphone className="size-4 text-brand" />
-            Announcement
-          </h2>
-          <ActionForm action={postAnnouncement} submitLabel="Send to everyone">
-            {hidden}
-            <Field label="Message" htmlFor="announcement" hint="Shown on every student's exam screen.">
-              <TextArea id="announcement" name="body" maxLength={2000} required className="min-h-20" />
-            </Field>
-          </ActionForm>
-        </Panel>
+        <div className="flex min-w-0 flex-col gap-3">
+          <Block title="Extra time for everyone" note="Added to every attempt still in progress, for example after a lab outage.">
+            <div className="border-t border-line px-6 py-4">
+              <ActionForm action={extendTime} submitLabel="Add time" submitVariant="secondary" submitClassName={full}>
+                {hidden}
+                <Field label="Minutes" htmlFor="extend-all">
+                  <TextInput id="extend-all" name="minutes" type="number" min={1} max={240} defaultValue={10} required />
+                </Field>
+              </ActionForm>
+            </div>
+          </Block>
 
-        <ReleasePanel hidden={hidden} releasedAt={monitor.results_released_at} />
-      </div>
-
-      <Panel className="mt-4 p-5">
-        <h2 className="mb-1 text-[15px] font-semibold text-ink">Integrity</h2>
-        <p className="mb-4 text-sm text-ink-muted">
-          Leaving the exam window is always recorded as a flag. Outside Safe Exam Browser you can also require fullscreen and block pasting text from outside the exam.
-        </p>
-        <ActionForm action={setIntegrity} submitLabel="Save integrity settings">
-          {hidden}
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <Checkbox name="require_fullscreen" defaultChecked={monitor.require_fullscreen} />
-            Require fullscreen
-          </label>
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <Checkbox name="block_external_paste" defaultChecked={monitor.block_external_paste} />
-            Block pasting from outside the exam
-          </label>
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <Checkbox name="webcam_required" defaultChecked={monitor.webcam_required} />
-            Require webcam (captures periodic snapshots)
-          </label>
-        </ActionForm>
-      </Panel>
-
-      {monitor.announcements.length > 0 && (
-        <Section title="Sent announcements">
-          <ul className="space-y-2">
-            {notes.rows.map((note) => (
-              <li key={note.id} className="rounded-[var(--radius-control)] border border-line bg-surface px-4 py-2.5 text-sm">
-                <span className="mr-2 text-ink-muted">{formatTime(note.created_at)}</span>
-                {note.created_by && authorNames[note.created_by] && (
-                  <span className="mr-2 text-ink-muted">by {authorNames[note.created_by]}</span>
+          <Block title="Announcement" note="Shown on every student's exam screen.">
+            <div className="border-t border-line px-6 py-4">
+              <ActionForm action={postAnnouncement} submitLabel="Send to everyone" submitVariant="secondary" submitClassName={full}>
+                {hidden}
+                <Field label="Message" htmlFor="announcement">
+                  <TextArea id="announcement" name="body" maxLength={2000} required className="min-h-20" />
+                </Field>
+              </ActionForm>
+            </div>
+            {monitor.announcements.length > 0 && (
+              <>
+                <ul aria-label="Sent announcements" className="divide-y divide-line border-t border-line">
+                  {notes.rows.map((note) => (
+                    <li key={note.id} className="px-6 py-3">
+                      <p className="whitespace-pre-wrap text-[13.5px] text-ink [overflow-wrap:anywhere]">{note.body}</p>
+                      <p className="mt-0.5 text-[12px] text-ink-subtle">
+                        {formatTime(note.created_at)}
+                        {note.created_by && authorNames[note.created_by] && ` by ${authorNames[note.created_by]}`}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {notes.pages > 1 && (
+                  <div className="border-t border-line px-6 pb-3">
+                    <LocalPager meta={notes} onPage={setNotePage} noun="announcements" />
+                  </div>
                 )}
-                <span className="whitespace-pre-wrap text-ink">{note.body}</span>
-              </li>
-            ))}
-          </ul>
-          <LocalPager meta={notes} onPage={setNotePage} noun="announcements" />
-        </Section>
-      )}
+              </>
+            )}
+          </Block>
 
-      <Section title="Students">
-        {rows.length === 0 ? (
-          <EmptyState>Nobody is assigned to this exam yet.</EmptyState>
-        ) : (
-          <Table head={["Roll number", "Status", "Time left", "Answered", "Flags", "Score", ""]}>
-            {students.rows.map(({ candidate, roll, status }) => (
-              <tr key={candidate.candidate_id}>
-                <td className="px-4 py-2.5 font-mono text-[13px] text-ink">
-                  {candidate.attempt_id ? (
-                    <Link href={`/staff/exams/${examId}/attempts/${candidate.attempt_id}`} className="text-brand hover:underline">
-                      {roll}
-                    </Link>
-                  ) : (
-                    roll
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  <Badge tone={status.tone}>{status.label}</Badge>
-                </td>
-                <td className="px-4 py-2.5 font-mono tabular-nums text-ink-muted">
-                  {status.inProgress && candidate.submission_deadline && now !== null
-                    ? formatCountdown(Date.parse(candidate.submission_deadline) - now)
-                    : candidate.submitted_at
-                      ? formatDateTime(candidate.submitted_at)
-                      : "-"}
-                </td>
-                <td className="px-4 py-2.5 tabular-nums text-ink">{candidate.attempt_id ? candidate.items_answered : "-"}</td>
-                <td className="px-4 py-2.5">
-                  {candidate.flags > 0 ? (
-                    <Badge tone={candidate.flags >= 5 ? "danger" : "warning"} title="Left the window, left fullscreen or pasted from outside">
-                      {candidate.flags}
-                    </Badge>
-                  ) : (
-                    <span className="text-ink-subtle">-</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5 font-mono tabular-nums text-ink">
-                  {candidate.score === null ? "-" : formatScoreText(Number(candidate.score))}
-                  {candidate.maximum_score !== null && <span className="text-ink-muted"> / {formatScoreText(Number(candidate.maximum_score))}</span>}
-                </td>
-                <td className="px-4 py-2.5">
-                  {status.inProgress && candidate.attempt_id && <ExtendOne hidden={hidden} attemptId={candidate.attempt_id} roll={roll} />}
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        <LocalPager meta={students} onPage={setStudentPage} noun="students" />
-      </Section>
+          <ReleasePanel hidden={hidden} releasedAt={monitor.results_released_at} />
+
+          <Block title="Integrity" note="Leaving the exam window is always flagged. Outside Safe Exam Browser you can also require these.">
+            <div className="border-t border-line px-6 py-4">
+              <ActionForm action={setIntegrity} submitLabel="Save integrity settings" submitVariant="secondary" submitClassName={full}>
+                {hidden}
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <Checkbox name="require_fullscreen" defaultChecked={monitor.require_fullscreen} />
+                  Require fullscreen
+                </label>
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <Checkbox name="block_external_paste" defaultChecked={monitor.block_external_paste} />
+                  Block pasting from outside the exam
+                </label>
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <Checkbox name="webcam_required" defaultChecked={monitor.webcam_required} />
+                  Require webcam (captures periodic snapshots)
+                </label>
+              </ActionForm>
+            </div>
+          </Block>
+        </div>
+      </div>
     </>
   );
 }
@@ -227,7 +235,7 @@ function ExtendOne({ hidden, attemptId, roll }: { hidden: React.ReactNode; attem
       <input type="hidden" name="attempt_id" value={attemptId} />
       <FormMessage state={state} />
       <TextInput aria-label={`Minutes for ${roll}`} name="minutes" type="number" min={1} max={240} defaultValue={5} required className="h-8 w-16" />
-      <SubmitButton variant="secondary" className="h-8">
+      <SubmitButton variant="secondary" className="h-8 !rounded-[8px]">
         Add
       </SubmitButton>
     </form>
@@ -237,23 +245,21 @@ function ExtendOne({ hidden, attemptId, roll }: { hidden: React.ReactNode; attem
 function ReleasePanel({ hidden, releasedAt }: { hidden: React.ReactNode; releasedAt: string | null }) {
   const [state, action] = useActionState(setResultsRelease, initialActionState);
   return (
-    <Panel className="p-5">
-      <h2 className="mb-1 text-[15px] font-semibold text-ink">Results</h2>
-      <p className="mb-4 text-sm text-ink-muted">
-        {releasedAt ? `Released ${formatDateTime(releasedAt)}. Students see their score per question.` : "Hidden. Students see only that they handed in."}
-      </p>
+    <Block title="Results" note={releasedAt ? `Released ${formatDateTime(releasedAt)}. Students see their score per question.` : "Hidden. Students see only that they handed in."}>
       <form
         action={action}
         onSubmit={(event) => {
           if (!releasedAt && !confirm("Release results? Every student who handed in sees their score.")) event.preventDefault();
         }}
-        className="space-y-3"
+        className="space-y-3 border-t border-line px-6 py-4"
       >
         {hidden}
         <input type="hidden" name="released" value={releasedAt ? "false" : "true"} />
         <FormMessage state={state} />
-        <SubmitButton variant={releasedAt ? "secondary" : "primary"}>{releasedAt ? "Hide results" : "Release results"}</SubmitButton>
+        <SubmitButton variant={releasedAt ? "secondary" : "primary"} className="w-full !rounded-[8px]">
+          {releasedAt ? "Hide results" : "Release results"}
+        </SubmitButton>
       </form>
-    </Panel>
+    </Block>
   );
 }

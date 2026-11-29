@@ -7,9 +7,10 @@ import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { Brand } from "@/components/brand";
+import { BrandAccent } from "@/components/brand-accent";
+import { InstitutionMark } from "@/components/institution-mark";
 import { ThemeToggle } from "@/components/staff/staff-nav";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import { accentStyle } from "@/lib/branding";
 import type { Brand as CollegeBrand } from "@/lib/server/branding";
 import { cn } from "@/lib/utils";
 import type { Viewer } from "@/lib/viewer";
@@ -151,18 +152,25 @@ function Mobile() {
 
 export function StudentShell({ viewer, brand, children }: { viewer: Viewer; brand?: CollegeBrand; children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh" style={brand?.color ? accentStyle(brand.color) : undefined}>
+    <div className="min-h-dvh">
+      <BrandAccent color={brand?.color} />
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 px-3 backdrop-blur-md sm:px-6 print:hidden">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2">
-          <Mobile />
-          <Link href="/student" className="mr-3 shrink-0">
-            <Brand brand={brand} />
-          </Link>
-          <Desktop />
-          <div className="ml-auto flex items-center gap-1">
+        {/* Equal side columns keep the institution in the true centre; the places to go sit on their own row. */}
+        <div className="mx-auto grid h-14 max-w-[1400px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Mobile />
+            <Link href="/student" className="shrink-0">
+              <Brand />
+            </Link>
+          </div>
+          <InstitutionMark brand={brand} className="max-w-[34vw] sm:max-w-[40vw] lg:max-w-[32rem]" />
+          <div className="col-start-3 flex items-center justify-end gap-1">
             <ThemeToggle />
             <AccountMenu viewer={viewer} compact />
           </div>
+        </div>
+        <div className="mx-auto hidden max-w-[1400px] justify-center border-t border-line py-1 lg:flex">
+          <Desktop />
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1400px] px-3 py-6 sm:px-6 sm:py-8">{children}</main>

@@ -11,7 +11,7 @@ services are unreachable.
 
 All routes except these exact public Identity routes require a freshly verified
 Ed25519 identity assertion: `POST /v1/auth/register`, `verify-email`, `login`,
-`mfa/verify-login`, `refresh`, `logout`, `password-reset`, and
+`refresh`, `logout`, `password-reset`, and
 `password-reset/complete`. Gateway has no development bypass or positive token
 cache. It preserves `Authorization`, `Idempotency-Key`, `traceparent`, and
 `tracestate`, rejects hop-by-hop/spoofed forwarding headers, and writes its own
@@ -90,6 +90,18 @@ Quit-token self-service (ADR-0094) uses the same protected prefixes:
 `POST /api/seb/v1/tenants/{tenant_id}/attempts/{attempt_id}/lockdown-quit-session`
 and `POST /api/seb/v1/tenants/{tenant_id}/quit-self` require a valid bearer and
 pass the request check while the candidate sits a locked exam.
+
+## Public status (ADR-0095)
+
+With `GATEWAY_PUBLIC_STATUS=on`, `GET /api/status` answers anyone with the
+latest health snapshot: each upstream's name, description, readiness and
+response time, as probed every `GATEWAY_REALTIME_HEALTH_INTERVAL`. A request
+reads memory only and never probes an upstream. The default is `off`, where the
+route does not exist (404).
+
+```text
+GATEWAY_PUBLIC_STATUS=off   # on or off
+```
 
 ## Realtime (ADR-0050)
 

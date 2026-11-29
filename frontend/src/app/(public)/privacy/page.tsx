@@ -20,7 +20,9 @@ export default function PrivacyPage() {
 
   return (
     <DocumentPage
-      title="Privacy policy"
+      title="Privacy policy."
+      subtitle="In plain words."
+      art="privacy"
       updated={SITE.legalUpdated}
       intro={
         <p>

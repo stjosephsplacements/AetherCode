@@ -67,7 +67,8 @@ export async function importStudents(_previous: ImportState, form: FormData): Pr
         await new Promise((resolve) => setTimeout(resolve, 2500));
       }
     }
-    revalidatePath("/staff/students");
+    // No revalidation here: a refresh that failed would unmount the dialog holding the one-time passwords.
+    // The dialog refreshes the page when it closes.
     return {
       error: null,
       message: `${result.imported.length} imported${result.skipped.length ? `, ${result.skipped.length} already existed and were skipped` : ""}.`,
@@ -96,7 +97,7 @@ export async function resetPassword(_previous: CredentialsState, form: FormData)
   const principalId = String(form.get("principal_id"));
   try {
     const result = await gateway<{ password: string }>(`/user/v1/tenants/${tenantId}/accounts/${principalId}/password`, { method: "POST" });
-    revalidatePath("/staff", "layout");
+    // No revalidation here either: the open dialog is the only place this password appears.
     return {
       error: null,
       accounts: [{ principal_id: principalId, username: String(form.get("username") ?? ""), display_name: "", password: result.password }],

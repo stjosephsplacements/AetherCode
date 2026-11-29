@@ -93,6 +93,13 @@ func (store *Store) ApplyStudentEnrolled(ctx context.Context, event messaging.Ev
 		if err := store.recordEventFact(ctx, tx, event); err != nil {
 			return err
 		}
+		if err := recordStudentIdentity(ctx, tx, payload.TenantID, payload.StudentID, payload.PrincipalID, &payload.CollegeDepartmentID); err != nil {
+			return err
+		}
+		// The membership may have been applied first; only now is the student's department known.
+		if err := store.rebuildStudentBatchProgress(ctx, tx, payload.TenantID, payload.PrincipalID); err != nil {
+			return err
+		}
 		if payload.PlacementDepartmentID == nil {
 			// The affiliation and placement-rollup tables are keyed by placement department: a student with none
 			// has nothing to project here until one is assigned.
@@ -128,8 +135,8 @@ func (store *Store) ApplyStudentEnrolled(ctx context.Context, event messaging.Ev
 type studentBatchAffiliationSnapshot struct {
 	TenantID  string `json:"tenant_id"`
 	StudentID string `json:"student_id"`
-	// PrincipalID is published since user migration 000026; analytics keys on
-	// the student record and only accepts it.
+	// PrincipalID is published since user migration 000026. Membership is keyed
+	// on the student record; assignments and attempts name this principal.
 	PrincipalID    string  `json:"principal_id"`
 	BatchID        *string `json:"batch_id"`
 	LifecycleState string  `json:"lifecycle_state"`
@@ -144,6 +151,11 @@ func (store *Store) ApplyStudentBatchAffiliationSnapshot(ctx context.Context, ev
 	return store.process(ctx, "analytics_student_batch_affiliation_snapshot_v1", event, func(tx pgx.Tx) error {
 		if err := store.recordEventFact(ctx, tx, event); err != nil {
 			return err
+		}
+		if validUUID(payload.PrincipalID) {
+			if err := recordStudentIdentity(ctx, tx, payload.TenantID, payload.StudentID, payload.PrincipalID, nil); err != nil {
+				return err
+			}
 		}
 		var applied bool
 		var previousBatchID string
@@ -283,6 +295,8 @@ type assignmentItem struct {
 	TimeLimitMS        *int     `json:"time_limit_ms"`
 	MemoryLimitKiB     *int     `json:"memory_limit_kib"`
 	SupportedLanguages []string `json:"supported_languages"`
+	// Kind is "mcq" for a multiple-choice item, which has no evaluation bundle.
+	Kind *string `json:"kind"`
 }
 
 func (store *Store) ApplyAssignmentSnapshot(ctx context.Context, event messaging.Event) error {
@@ -754,6 +768,23 @@ func (store *Store) process(ctx context.Context, consumer string, event messagin
 	return err
 }
 
+// recordStudentIdentity keeps the pair the rollups need to join a membership,
+// which names the student record, to assignments and attempts, which name the
+// principal. A nil college department leaves the stored one.
+func recordStudentIdentity(ctx context.Context, tx pgx.Tx, tenantID, studentID, principalID string, collegeDepartmentID *string) error {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO analytics.student_identity_projections AS identity (tenant_id, student_id, principal_id, college_department_id)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (tenant_id, student_id) DO UPDATE
+		SET principal_id = EXCLUDED.principal_id,
+			college_department_id = COALESCE(EXCLUDED.college_department_id, identity.college_department_id),
+			updated_at = clock_timestamp()
+	`, tenantID, studentID, principalID, collegeDepartmentID); err != nil {
+		return projectionError(err, "record student identity")
+	}
+	return nil
+}
+
 func (store *Store) rebuildBatchProgress(ctx context.Context, tx pgx.Tx, tenantID, batchID string) error {
 	if _, err := tx.Exec(ctx, `SELECT analytics.rebuild_batch_progress($1::uuid, $2::uuid)`, tenantID, batchID); err != nil {
 		return projectionError(err, "rebuild batch progress")
@@ -866,8 +897,11 @@ func validTenantEvent(event messaging.Event) bool {
 func validAssignmentItems(items []assignmentItem) bool {
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
-		if !validUUID(item.ExamItemID) || strings.TrimSpace(item.EvaluationBundleObjectKey) == "" ||
-			!validSHA256(item.EvaluationBundleChecksum) || !positiveNumber(item.MaximumScore) {
+		if !validUUID(item.ExamItemID) || !positiveNumber(item.MaximumScore) {
+			return false
+		}
+		multipleChoice := item.Kind != nil && *item.Kind == "mcq"
+		if !multipleChoice && (strings.TrimSpace(item.EvaluationBundleObjectKey) == "" || !validSHA256(item.EvaluationBundleChecksum)) {
 			return false
 		}
 		if _, exists := seen[item.ExamItemID]; exists {

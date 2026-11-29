@@ -18,12 +18,17 @@ export function AssignForm({
   opens,
   closes,
   targets,
+  onAssigned,
+  modal,
 }: {
   examId: string;
   versionId: string;
   opens: string;
   closes: string;
   targets: { batch: Option[]; department: Option[]; placement_department: Option[] };
+  onAssigned?: () => void;
+  /** In a modal: the way out and the row both buttons sit in. */
+  modal?: { cancel: React.ReactNode; footerClassName: string };
 }) {
   const [type, setType] = useState<keyof typeof targets>("batch");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -41,7 +46,10 @@ export function AssignForm({
   const allShown = shown.length > 0 && shown.every((option) => chosen.has(option.id));
 
   return (
-    <ActionForm action={assignExam} submitLabel={chosen.size ? `Assign to ${chosen.size} selected` : "Assign exam"} onSuccess={() => setChosen(new Set())}>
+    <ActionForm {...modal} action={assignExam} submitDisabled={chosen.size === 0} submitLabel={chosen.size ? `Assign to ${chosen.size} selected` : "Assign exam"} onSuccess={() => {
+      setChosen(new Set());
+      onAssigned?.();
+    }}>
       <input type="hidden" name="exam_id" value={examId} />
       <input type="hidden" name="version_id" value={versionId} />
       <input type="hidden" name="target_type" value={type} />
@@ -69,28 +77,18 @@ export function AssignForm({
             ))}
           </Select>
         </Field>
-        <div />
-        <Field label="Available from" htmlFor="assign-from">
-          <TextInput id="assign-from" name="available_from" type="datetime-local" defaultValue={opens} required />
-        </Field>
-        <Field label="Available until" htmlFor="assign-until">
-          <TextInput id="assign-until" name="available_until" type="datetime-local" defaultValue={closes} required />
-        </Field>
-        <Field label="Extra time (minutes)" htmlFor="assign-extra" hint="Optional accommodation added to each candidate's duration.">
-          <TextInput id="assign-extra" name="extra_time_minutes" type="number" min={0} max={240} defaultValue="0" />
-        </Field>
       </div>
 
       <div className="mt-2">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[13px] font-medium text-ink">
-            {labels[type]} <span className="font-mono text-xs font-normal text-ink-subtle">{chosen.size} of {options.length} selected</span>
+            {labels[type]} <span className="text-xs font-normal tabular-nums text-ink-subtle">{chosen.size} of {options.length} selected</span>
           </p>
           <div className="flex items-center gap-2">
             <label className="relative">
               <span className="sr-only">Search</span>
               <MagnifyingGlass className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-subtle" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className="h-8 w-40 rounded-pill border border-line bg-surface pl-8 pr-3 text-[13px] text-ink outline-none placeholder:text-ink-subtle focus:border-brand" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className="h-8 w-40 rounded-[8px] border border-line bg-canvas pl-8 pr-3 text-[13px] text-ink outline-none placeholder:text-ink-subtle focus:border-ink-subtle" />
             </label>
             <button
               type="button"
@@ -104,16 +102,16 @@ export function AssignForm({
                   return next;
                 })
               }
-              className="rounded-pill bg-hover px-3 py-1 text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink"
+              className="h-8 rounded-[8px] border border-line px-3 text-[12.5px] font-medium text-ink-muted transition-colors hover:bg-hover hover:text-ink"
             >
               {allShown ? "Clear" : "Select all"}
             </button>
           </div>
         </div>
         {shown.length === 0 ? (
-          <p className="rounded-surface border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-muted">Nothing matches.</p>
+          <p className="rounded-[8px] border border-line px-4 py-6 text-center text-sm text-ink-muted">Nothing matches.</p>
         ) : (
-          <ul className="grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label={labels[type]}>
+          <ul className="relative grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2" role="group" aria-label={labels[type]}>
             {shown.map((option) => {
               const on = chosen.has(option.id);
               return (
@@ -122,10 +120,10 @@ export function AssignForm({
                     type="button"
                     aria-pressed={on}
                     onClick={() => toggle(option.id)}
-                    className={cn("flex w-full items-center gap-2.5 rounded-surface border px-3 py-2 text-left text-[13.5px] transition-colors", on ? "border-brand bg-brand-soft text-brand-soft-ink" : "border-line text-ink hover:border-line-strong hover:bg-hover")}
+                    className={cn("flex w-full items-center gap-2.5 rounded-[8px] border px-3 py-2 text-left text-[13.5px] transition-colors", on ? "border-neon/40 bg-neon/10 text-ink" : "border-line text-ink hover:border-line-strong hover:bg-hover")}
                   >
-                    <span className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-brand bg-brand text-brand-ink" : "border-line-strong")}>{on && <Check className="size-3" />}</span>
-                    <span className="min-w-0 truncate">{option.label}</span>
+                    <span className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-neon-text bg-neon-text text-canvas" : "border-line-strong")}>{on && <Check className="size-3" />}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{option.label}</span>
                   </button>
                 </li>
               );
@@ -133,6 +131,22 @@ export function AssignForm({
           </ul>
         )}
       </div>
+
+      {/* The exam's own window suits most sittings, so changing it waits behind its name. */}
+      <details className="rounded-[8px] border border-line">
+        <summary className="cursor-pointer px-3 py-2.5 text-[13px] font-medium text-ink">Change availability or add extra time</summary>
+        <div className="grid gap-4 border-t border-line p-3 sm:grid-cols-3">
+          <Field label="Available from" htmlFor="assign-from">
+            <TextInput id="assign-from" name="available_from" type="datetime-local" defaultValue={opens} required />
+          </Field>
+          <Field label="Available until" htmlFor="assign-until">
+            <TextInput id="assign-until" name="available_until" type="datetime-local" defaultValue={closes} required />
+          </Field>
+          <Field label="Extra time (minutes)" htmlFor="assign-extra" hint="Optional accommodation added to each candidate's duration.">
+            <TextInput id="assign-extra" name="extra_time_minutes" type="number" min={0} max={240} defaultValue="0" />
+          </Field>
+        </div>
+      </details>
     </ActionForm>
   );
 }

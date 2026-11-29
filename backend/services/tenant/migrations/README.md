@@ -21,3 +21,6 @@ changes.
 `000006_authorization_projection_resync` adds targeted, manifest-verified
 authorization bootstrap state. It hard-binds the recovery entry point to the
 Tenant audience and grants it only to `aether_tenant_projection_worker`.
+
+`000021_placement_directory_read` lets a placement officer open read-only contexts for the college directory and
+adds a read policy per table (ADR-0102). Apply with User `000066`.

@@ -5,6 +5,17 @@ placement departments, batches, college branding (app name, accent colour,
 logos in object storage), retention policies, legal holds, and tenant
 provisioning records in `aether_tenant`.
 
+## Branding
+
+One brand for the platform and one per college (ADR-0059, ADR-0098).
+`GET /v1/branding` and `GET /v1/branding/logos/{id}` are public. Changes go
+through `/v1/branding/platform...` (platform administrators) and
+`/v1/tenants/{tenant_id}/branding...` (that college's administrators). Logos
+are PNG, JPEG, WebP or sanitised SVG, at most five of 1 MB each, kept in object
+storage: set `TENANT_STORAGE_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`
+and `_USE_SSL`. Without the endpoint, logo routes answer that storage is not
+configured.
+
 ## Database model
 
 `tenant.departments` explicitly models the two ownership modes:

@@ -1,6 +1,6 @@
 # ADR-0072: Security hardening — node scoping, MFA step-up, egress NetworkPolicies
 
-**Status:** accepted  
+**Status:** accepted; the MFA step-up part is superseded by [ADR-0096](0096-remove-second-factor.md)  
 **Date:** 2026-11-05
 
 ## Context

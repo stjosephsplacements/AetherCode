@@ -9,7 +9,7 @@ import (
 
 var (
 	dangerousSVGPattern = regexp.MustCompile(`(?is)<\s*(script|foreignObject|iframe|object|embed|link)\b`)
-	eventHandlerPattern = regexp.MustCompile(`(?is)\son[a-z]+\s*=`)
+	eventHandlerPattern = regexp.MustCompile(`(?is)[\s/"']on[a-z]+\s*=`)
 	externalHrefPattern = regexp.MustCompile(`(?is)\s(?:href|xlink:href)\s*=\s*["']\s*(?:https?:|javascript:|data:text/html)`)
 )
 

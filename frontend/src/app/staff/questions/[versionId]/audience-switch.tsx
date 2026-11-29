@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogCancel, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import type { Audience } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 import { setAudience } from "../actions";
@@ -15,10 +17,15 @@ const OPTIONS: { value: Audience; label: string }[] = [
 export function AudienceSwitch({ questionId, versionId, initial }: { questionId: string; versionId: string; initial: Audience }) {
   const [audience, setCurrent] = useState(initial);
   const [pending, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
 
   function choose(next: Audience) {
     if (next === audience || pending) return;
-    if (next === "practice" && !window.confirm("Students in every college will see this question and its sample tests. Never move a question that an upcoming exam uses. Continue?")) return;
+    if (next === "practice") return setConfirming(true);
+    save(next);
+  }
+
+  function save(next: Audience) {
     startTransition(async () => {
       const result = await setAudience(questionId, versionId, next);
       if (result.error) return void toast.error(result.error);
@@ -28,7 +35,8 @@ export function AudienceSwitch({ questionId, versionId, initial }: { questionId:
   }
 
   return (
-    <div role="radiogroup" aria-label="Use this question for" className={cn("inline-flex rounded-pill bg-hover p-0.5", pending && "opacity-60")}>
+    <>
+    <div role="radiogroup" aria-label="Use this question for" className={cn("inline-flex rounded-[8px] border border-line bg-canvas p-0.5", pending && "opacity-60")}>
       {OPTIONS.map((option) => (
         <button
           key={option.value}
@@ -38,13 +46,24 @@ export function AudienceSwitch({ questionId, versionId, initial }: { questionId:
           disabled={pending}
           onClick={() => choose(option.value)}
           className={cn(
-            "rounded-pill px-3 py-1 text-[13px] transition-colors",
-            audience === option.value ? "bg-surface font-medium text-ink shadow-sm" : "text-ink-muted hover:text-ink",
+            "rounded-[6px] px-3 py-1 text-[13px] transition-colors",
+            audience === option.value ? "bg-hover font-medium text-ink" : "text-ink-muted hover:text-ink",
           )}
         >
           {option.label}
         </button>
       ))}
     </div>
+    <Dialog open={confirming} onOpenChange={setConfirming}>
+      <DialogContent title="Open it for practice?" description="Students in every college will see this question and its sample tests. Never move a question that an upcoming exam uses.">
+        <DialogFooter className="mt-4">
+          <DialogCancel />
+          <Button type="button" onClick={() => { setConfirming(false); save("practice"); }}>
+            Move to practice
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

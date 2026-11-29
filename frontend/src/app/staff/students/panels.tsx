@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowLeft, DotsThree, DownloadSimple, Key, UploadSimple, UserPlus, Warning } from "@phosphor-icons/react/ssr";
+import { ArrowLeft, DotsThree, Key, UploadSimple, UserPlus, Warning } from "@phosphor-icons/react/ssr";
 import { DropdownMenu } from "radix-ui";
+import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { CredentialsTable } from "@/components/staff/credentials";
 import { Field, FormMessage, Select, SubmitButton, TextArea, TextInput, initialActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTrigger, DialogFooter, DialogCancel } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/card";
 import type { Batch, Department } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
@@ -24,10 +25,10 @@ type PlacementOption = { id: string; label: string };
 
 function ModalSection({ label, note, children }: { label: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-control border border-line bg-hover/25 p-4">
-      <div className="mb-3">
-        <h3 className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">{label}</h3>
-        {note && <p className="mt-1 text-[12.5px] text-ink-muted">{note}</p>}
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">{label}</h3>
+        {note && <p className="mt-0.5 text-[12.5px] text-ink-muted">{note}</p>}
       </div>
       {children}
     </section>
@@ -35,7 +36,7 @@ function ModalSection({ label, note, children }: { label: string; note?: string;
 }
 
 function ModalFooter({ children }: { children: React.ReactNode }) {
-  return <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-sidebar/60 px-6 py-3">{children}</footer>;
+  return <DialogFooter>{children}</DialogFooter>;
 }
 
 export function ImportPanel({ batches, placements, departments }: { batches: Batch[]; placements: PlacementOption[]; departments: Department[] }) {
@@ -120,12 +121,12 @@ export function ImportPanel({ batches, placements, departments }: { batches: Bat
             </div>
             <div className="max-h-72 overflow-auto rounded-control border border-line bg-surface">
               <table className="w-full text-left text-[13px]">
-                <thead className="sticky top-0 bg-sidebar">
-                  <tr className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">
-                    <th scope="col" className="px-3 py-2 font-normal">Line</th>
-                    <th scope="col" className="px-3 py-2 font-normal">Roll number</th>
-                    <th scope="col" className="px-3 py-2 font-normal">Name</th>
-                    <th scope="col" className="px-3 py-2 font-normal">Email</th>
+                <thead className="sticky top-0 bg-surface">
+                  <tr className="text-[12px] text-ink-subtle">
+                    <th scope="col" className="px-3 py-2 font-medium">Line</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Roll number</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Email</th>
                   </tr>
                 </thead>
                 <tbody className="[&_tr+tr]:border-t [&_tr+tr]:border-line">
@@ -168,27 +169,23 @@ export function ImportPanel({ batches, placements, departments }: { batches: Bat
                 void load(event.dataTransfer.files[0]);
               }}
               className={cn(
-                "flex cursor-pointer flex-col items-center gap-1.5 rounded-control border border-dashed px-6 py-8 text-center transition-colors focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
-                dragging ? "border-brand bg-brand-soft/40" : "border-line-strong bg-surface hover:bg-hover",
+                "flex cursor-pointer flex-col items-center gap-1 rounded-[8px] border border-dashed px-6 py-6 text-center transition-colors focus-within:border-ink-subtle focus-within:ring-2 focus-within:ring-ink/15",
+                dragging ? "border-neon bg-neon/10" : "border-line-strong hover:border-ink-subtle hover:bg-hover/40",
               )}
             >
-              <span className="grid size-10 place-items-center rounded-control bg-brand/15 text-brand">
-                <UploadSimple aria-hidden className="size-5" />
-              </span>
               <span className="text-sm font-medium text-ink">{fileName || "Drop a CSV here, or choose one"}</span>
               <span className="text-[12.5px] text-ink-muted">Accepted: .csv · max 2 MB</span>
               <input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={(event) => void load(event.target.files?.[0])} />
             </label>
             {fileError && (
-              <p role="alert" className="mt-2 text-[13px] text-danger">
+              <p role="alert" className="text-[13px] text-danger">
                 {fileError}
               </p>
             )}
-            <div className="mt-3 rounded-control border border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted">
+            <div className="rounded-[8px] border border-line px-4 py-3 text-[12.5px] text-ink-muted">
               <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">File format</span>
+                <span className="text-[13px] font-medium text-ink">File format</span>
                 <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline">
-                  <DownloadSimple className="size-3.5" />
                   Download template
                 </button>
               </div>
@@ -206,7 +203,7 @@ export function ImportPanel({ batches, placements, departments }: { batches: Bat
                 <li>The header row is optional. Batch and placement are chosen above, not in the file.</li>
               </ul>
             </div>
-            <div className="mt-3">
+            <div>
               <Field label="Or paste the list" htmlFor="import-csv" hint="A header row is skipped.">
                 <TextArea
                   id="import-csv"
@@ -229,6 +226,7 @@ export function ImportPanel({ batches, placements, departments }: { batches: Bat
       </div>
 
       <ModalFooter>
+        <DialogCancel />
         {reviewing ? (
           <SubmitButton className={ready === 0 || problems > 0 || tooMany ? "pointer-events-none opacity-50" : undefined}>
             Import {ready} student{ready === 1 ? "" : "s"}
@@ -275,6 +273,11 @@ export function StudentActions({ principalId, username, collegeId, status }: { p
   const [pending, start] = useTransition();
   const [result, setResult] = useState<{ title: string; error?: string; password?: string } | null>(null);
   const enabled = status === "active";
+  const router = useRouter();
+  const close = () => {
+    setResult(null);
+    router.refresh();
+  };
   const item = "flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-ink outline-none data-[highlighted]:bg-hover";
   const form = (extra: Record<string, string> = {}) => {
     const data = new FormData();
@@ -312,11 +315,9 @@ export function StudentActions({ principalId, username, collegeId, status }: { p
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      <Dialog open={result !== null} onOpenChange={(open) => !open && setResult(null)}>
+      <Dialog open={result !== null} onOpenChange={(open) => !open && close()}>
         <DialogContent
-          eyebrow="Account"
           title={result?.title || "Done"}
-          icon={<Key className="size-5" />}
           className="w-[min(92vw,420px)]"
         >
           <div className="space-y-4 px-6 py-5">
@@ -325,7 +326,7 @@ export function StudentActions({ principalId, username, collegeId, status }: { p
                 {result.error}
               </p>
             ) : result?.password ? (
-              <ModalSection label="One-time password" note="Share this once. It is not shown again and the student must change it at first sign-in.">
+              <ModalSection label="One-time password" note="Share this once. It is not shown again, and it must be changed at first sign-in.">
                 <p className="select-all rounded-control border border-warning/30 bg-warning-soft px-3 py-2.5 font-mono text-base font-semibold text-ink">{result.password}</p>
               </ModalSection>
             ) : (
@@ -334,7 +335,7 @@ export function StudentActions({ principalId, username, collegeId, status }: { p
           </div>
           <ModalFooter>
             <DialogClose asChild>
-              <Button variant="secondary" size="sm">
+              <Button variant="secondary">
                 Done
               </Button>
             </DialogClose>
@@ -347,19 +348,18 @@ export function StudentActions({ principalId, username, collegeId, status }: { p
 
 export function ImportDialog(props: { batches: Batch[]; placements: PlacementOption[]; departments: Department[]; disabledReason?: string }) {
   const { disabledReason, ...panel } = props;
+  const router = useRouter();
   return (
-    <Dialog>
+    <Dialog onOpenChange={(open) => !open && router.refresh()}>
       <DialogTrigger asChild>
-        <Button disabled={Boolean(disabledReason)} title={disabledReason}>
+        <Button variant="secondary" disabled={Boolean(disabledReason)} title={disabledReason}>
           <UploadSimple />
           Bulk import
         </Button>
       </DialogTrigger>
       <DialogContent
-        eyebrow="Students"
         title="Import students"
         description="Each student gets a username (their roll number in lowercase) and a one-time password."
-        icon={<UploadSimple className="size-5" />}
         className="w-[min(94vw,760px)]"
       >
         <ImportPanel {...panel} />
@@ -377,8 +377,9 @@ export function EnrolDialog({ batches, placements, departments, disabledReason }
     return importStudents(previous, form);
   }, initialActionState);
   const done = state.result && state.result.imported.length > 0;
+  const router = useRouter();
   return (
-    <Dialog>
+    <Dialog onOpenChange={(open) => !open && router.refresh()}>
       <DialogTrigger asChild>
         <Button disabled={Boolean(disabledReason)} title={disabledReason}>
           <UserPlus />
@@ -386,10 +387,8 @@ export function EnrolDialog({ batches, placements, departments, disabledReason }
         </Button>
       </DialogTrigger>
       <DialogContent
-        eyebrow="Students"
         title={done ? "Student enrolled" : "Enrol a student"}
         description={done ? "Share the one-time password once. It is not shown again." : "They get a username (their roll number in lowercase) and a one-time password."}
-        icon={<UserPlus className="size-5" />}
         className="w-[min(92vw,560px)]"
       >
         {done ? (
@@ -402,7 +401,7 @@ export function EnrolDialog({ batches, placements, departments, disabledReason }
             </div>
             <ModalFooter>
               <DialogClose asChild>
-                <Button variant="secondary" size="sm">
+                <Button variant="secondary">
                   Done
                 </Button>
               </DialogClose>
@@ -452,6 +451,7 @@ export function EnrolDialog({ batches, placements, departments, disabledReason }
               <FormMessage state={state} />
             </div>
             <ModalFooter>
+              <DialogCancel />
               <SubmitButton>Enrol</SubmitButton>
             </ModalFooter>
           </form>

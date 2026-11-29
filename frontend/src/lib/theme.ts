@@ -64,7 +64,7 @@ function circleReveal(theme: Theme, x: number, y: number) {
     inset: "0",
     zIndex: "99999",
     pointerEvents: "none",
-    background: theme === "light" ? "#96998c" : "#0a0a0a",
+    background: theme === "light" ? "#fafaf9" : "#000000",
     clipPath: `circle(0px at ${x}px ${y}px)`,
     transition: "clip-path 480ms cubic-bezier(0.22, 1, 0.36, 1)",
   });

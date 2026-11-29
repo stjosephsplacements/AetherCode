@@ -49,11 +49,9 @@ Notifications are shown in the app.
 1. Follow "First install" in the single-server guide (or the Helm guide). Compose: the one-shot jobs `migrate`,
    `judge-migrate` and `buckets` must exit 0. Helm: the migration hook jobs (including the proctor migration) and the
    `judge-languages` job must complete; check them with `kubectl get jobs`.
-2. Create the first administrator ("First administrator" in the guide), set their password with the reset flow and
-   enrol an authenticator app (TOTP). Elevated actions ask for a fresh second factor.
-3. Write the credentials file the checks read: one line, `<admin email> <password> <totp secret>`, in `~/aethercode-admin.txt`
-   (`chmod 600`). The third word is the authenticator secret shown when you enrol in step 2; smoke.py needs it for the
-   second-factor step-up. Keep the file off shared machines and delete it after go-live.
+2. Create the first administrator ("First administrator" in the guide) and set their password with the reset flow.
+3. Write the credentials file the checks read: one line, `<admin email> <password>`, in `~/aethercode-admin.txt`
+   (`chmod 600`). Keep the file off shared machines and delete it after go-live.
 4. Pick the gateway URL for the checks. Compose: `http://127.0.0.1:8080` (the loopback binding, `GATEWAY_PORT`). Helm:
    `kubectl -n <namespace> port-forward svc/gateway 8080:8080` in another terminal, then use `http://127.0.0.1:8080`.
    The scripts default to port 8380, so always pass the URL.
@@ -109,7 +107,7 @@ Each role also has an in-app `/…/get-started` page. See [GETTING-STARTED.md](G
 - Back up `.env`, the CA and the database off the server and test a restore.
 - Keep the execution engine on the docker bridge or a private network; it runs student code and has no authentication.
 - Keep go-judge isolated. Running it under gVisor is optional and must be tested first (see the engine repo's `docs/GVISOR.md`).
-- Give staff the smallest role that works; require TOTP for administrators; review the audit log after each exam.
+- Give staff the smallest role that works; use long, unique administrator passwords; review the audit log after each exam.
 - Apply security updates to the host, Docker and images; rebuild images on each release.
 
 ## 8. Troubleshooting

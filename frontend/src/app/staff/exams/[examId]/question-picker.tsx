@@ -11,13 +11,13 @@ export type PickableQuestion = { id: string; title: string; difficulty: string; 
  * when any question carries a company: tag (ADR-0081). The chosen question is
  * submitted as question_version_id exactly as before.
  */
-export function QuestionPicker({ questions }: { questions: PickableQuestion[] }) {
+export function QuestionPicker({ questions, className = "space-y-3" }: { questions: PickableQuestion[]; className?: string }) {
   const [company, setCompany] = useState("all");
   const companies = companiesIn(questions.map((question) => question.tags));
   const shown = questions.filter((question) => matchesCompany(question.tags, company));
 
   return (
-    <div className="space-y-3">
+    <div className={className}>
       {companies.length > 0 && (
         <Field label="Company" htmlFor="add-company">
           <Select id="add-company" className="capitalize" value={company} onValueChange={setCompany}>

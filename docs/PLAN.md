@@ -161,7 +161,7 @@ event-fed projections.
 | # | Service | Responsibility | Data |
 |---|---|---|---|
 | 1 | **gateway** | Edge: routing, TLS, JWT validation, rate limiting, SEB header checks | stateless |
-| 2 | **identity** | AuthN, credentials, MFA, refresh families, reset/lockout and auth events | `aether_identity` |
+| 2 | **identity** | AuthN, credentials, refresh families, reset/lockout and auth events | `aether_identity` |
 | 3 | **tenant** | Colleges, departments, placement orgs, retention policies and legal holds | `aether_tenant` |
 | 4 | **user** | Profiles, canonical Casbin authorization, role/membership history and affiliations | `aether_users` |
 | 5 | **question-bank** | Immutable question versions, tags, test manifests, encrypted asset references | `aether_qbank` |
@@ -249,7 +249,7 @@ client in plaintext.
 
 | Database | Owned records |
 |---|---|
-| `aether_identity` | Principals, password credentials, MFA, refresh families, reset/lockout, auth events |
+| `aether_identity` | Principals, password credentials, refresh families, reset/lockout, auth events |
 | `aether_tenant` | Tenants, placement organizations, departments, batches, retention policies, legal holds |
 | `aether_users` | Profiles, student records, role assignments, mentor links, department history and current affiliations |
 | `aether_qbank` | Questions, immutable versions, tags, test manifests, encrypted asset/evaluation references |

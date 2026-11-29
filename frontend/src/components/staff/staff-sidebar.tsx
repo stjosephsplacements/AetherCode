@@ -19,8 +19,8 @@ function remember(collapsed: boolean) {
 }
 
 /**
- * Floating console sidebar: rounded panel inset from the canvas edge.
- * Text labels when expanded; glyph rail when collapsed. Ctrl/Cmd+B toggles width.
+ * Console sidebar, flat on the shell: labels when expanded, an icon rail when
+ * collapsed. Ctrl/Cmd+B toggles width.
  */
 export function StaffSidebar({
   viewer,
@@ -65,11 +65,11 @@ export function StaffSidebar({
     <aside
       data-collapsed={collapsed || undefined}
       className={cn(
-        "z-30 hidden h-full shrink-0 flex-col overflow-hidden rounded-panel border border-line bg-sidebar shadow-[var(--shadow-panel)] transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] lg:flex print:hidden",
+        "z-30 hidden h-full shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] lg:flex print:hidden",
         collapsed ? "w-[var(--sidebar-collapsed)]" : "w-[var(--sidebar-expanded)]",
       )}
     >
-      <div className={cn("flex h-[var(--shell-header)] shrink-0 items-center border-b border-line", collapsed ? "justify-center px-1" : "gap-2 pl-4 pr-2")}>
+      <div className={cn("flex shrink-0 items-center", collapsed ? "h-[var(--shell-header)] justify-center px-1" : "gap-2 pb-2 pl-5 pr-3 pt-3")}>
         {!collapsed && (
           <Link href={home} className="min-w-0 flex-1 truncate">
             {brand}
@@ -78,19 +78,29 @@ export function StaffSidebar({
         <SidebarCollapse collapsed={collapsed} onToggle={toggle} />
       </div>
 
+      {/* Spans the sidebar, in line with the switcher and the pages below it. */}
       {!collapsed && consoleLabel && (
-        <div className="border-b border-line px-4 py-2.5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-subtle">{consoleLabel}</p>
+        <div className="px-3 pb-2">
+          <p className="flex items-center justify-center gap-2 truncate rounded-control border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-muted">
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-neon" />
+            {consoleLabel}
+          </p>
         </div>
       )}
 
-      {college && !collapsed && <div className="border-b border-line px-3 py-3">{college}</div>}
+      {college && !collapsed && <div className="px-3 pb-3">{college}</div>}
 
-      <nav aria-label="Main" className={cn("flex-1 overflow-y-auto overflow-x-hidden py-4", collapsed ? "px-2" : "px-2.5")}>
+      <nav
+        aria-label="Main"
+        className={cn(
+          "flex-1 overflow-y-auto overflow-x-hidden border-t border-line pb-6 pt-3 [scrollbar-width:thin]",
+          collapsed ? "px-2" : "px-3",
+        )}
+      >
         <StaffNav groups={groups} collapsed={collapsed} />
       </nav>
 
-      <div className={cn("mt-auto border-t border-line", collapsed ? "flex justify-center p-2" : "p-2.5")}>
+      <div className={cn("mt-auto border-t border-line", collapsed ? "flex justify-center py-2" : "px-3 py-2")}>
         <AccountMenu viewer={viewer} compact={collapsed} />
       </div>
     </aside>

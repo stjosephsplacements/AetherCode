@@ -49,7 +49,7 @@ export default async function PlacementNewExamPage() {
         description="Hosted under one college for storage; you assign it to your placement tracks so students on those tracks receive it."
       />
       <section className={cn(panel, "mt-8 sm:p-6")}>
-        <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Schedule</p>
+        <p className="mb-4 text-[12.5px] text-ink-muted">Schedule</p>
         <ActionForm action={createPlacementExam} submitLabel="Create exam">
           <Field label="Host college" htmlFor="exam-college" hint="Where the exam record lives. Assignment still targets placement tracks.">
             <Select id="exam-college" name="college_id" required defaultValue={hostId}>

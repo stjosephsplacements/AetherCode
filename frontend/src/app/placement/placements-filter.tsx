@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Buildings, DownloadSimple, MagnifyingGlass, UserCheck, UserFocus, Users, X } from "@phosphor-icons/react/ssr";
+import { ArrowDown, ArrowUp, DownloadSimple, MagnifyingGlass, X } from "@phosphor-icons/react/ssr";
 import { Popover } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Figures } from "@/app/staff/exams/[examId]/exam-blocks";
 import { Select } from "@/components/staff/form";
 import { EmptyState, Table } from "@/components/staff/page-header";
 import { LocalPager } from "@/components/staff/pager";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Panel } from "@/components/ui/card";
 import { paginate } from "@/lib/paginate";
 import { cn } from "@/lib/utils";
-import { type CandidateRow, type DepartmentSort, type OrgRow, departmentStats, lettermark, orgStats, percent, sortDepartments } from "./stats";
+import { type CandidateRow, type DepartmentSort, type OrgRow, departmentStats, orgStats, percent, sortDepartments } from "./stats";
 
 type Option = { id: string; label: string };
 
@@ -83,31 +84,24 @@ export function PlacementsBoard({
     setPage(1);
   };
 
-  const kpi = (label: string, value: number | string, note: string, icon: ReactNode) => (
-    <div className="min-w-0 rounded-surface border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-2 text-ink-muted">
-        <span className="truncate font-mono text-[11px] uppercase tracking-[0.08em]">{label}</span>
-        <span aria-hidden className="shrink-0 text-brand">{icon}</span>
-      </div>
-      <p className="mt-2.5 font-mono text-[26px] font-semibold leading-none tabular-nums tracking-tight text-ink">{value}</p>
-      <p className="mt-1.5 truncate text-xs text-ink-muted">{note}</p>
-    </div>
-  );
-
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" role="group" aria-label="Summary">
-        {kpi("Organisations", orgs.length, `${orgs.reduce((sum, org) => sum + org.tracks.length, 0)} placement departments`, <Buildings className="size-4" />)}
-        {kpi("Students", shown.length, shown.length === rows.length ? "in the colleges you can see" : `of ${rows.length} in view`, <Users className="size-4" />)}
-        {kpi("Assigned", `${assigned}`, `${percent(assigned, shown.length)}% of the students shown`, <UserCheck className="size-4" />)}
-        {kpi("Not yet assigned", shown.length - assigned, "waiting for a placement department", <UserFocus className="size-4" />)}
+      <div role="group" aria-label="Summary">
+        <Figures
+          items={[
+            { label: "Organisations", value: orgs.length, note: `${orgs.reduce((sum, org) => sum + org.tracks.length, 0)} placement departments` },
+            { label: "Students", value: shown.length, note: shown.length === rows.length ? "in the colleges you can see" : `of ${rows.length} in view` },
+            { label: "Assigned", value: assigned, note: `${percent(assigned, shown.length)}% of the students shown` },
+            { label: "Not yet assigned", value: shown.length - assigned, note: "waiting for a placement department" },
+          ]}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <aside className="space-y-4 lg:sticky lg:top-4 lg:col-span-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto" aria-label="Filters and department breakdown">
           <Panel className="space-y-3 p-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Filters</h2>
+              <h2 className="text-[12.5px] text-ink-muted">Filters</h2>
               {filterCount > 0 && (
                 <button type="button" onClick={clear} className="text-[12.5px] text-brand hover:underline">
                   Clear all ({filterCount})
@@ -163,7 +157,7 @@ export function PlacementsBoard({
 
           <Panel className="p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Department breakdown</h2>
+              <h2 className="text-[12.5px] text-ink-muted">Department breakdown</h2>
               <div className="flex items-center gap-1">
                 <Select aria-label="Sort departments by" size="sm" className="w-32" value={sort} onValueChange={(value) => { setSort(value as DepartmentSort); setDescending(value !== "label"); }}>
                   <option value="percent">Coverage</option>
@@ -212,7 +206,6 @@ export function PlacementsBoard({
                   <li key={org.id} className="min-w-0">
                     <Panel className="flex h-full flex-col gap-3 p-4">
                       <div className="flex items-center gap-3">
-                        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[13px] font-semibold text-brand-soft-ink">{lettermark(org.name)}</span>
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate text-sm font-semibold text-ink" title={org.name}>{org.name}</h3>
                           <p className="truncate font-mono text-[11.5px] text-ink-subtle">{org.code}</p>

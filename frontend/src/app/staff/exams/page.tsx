@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
-import { examState } from "@/components/staff/exam-peek";
+import { plural } from "@/app/admin/_dashboard/blocks";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
 import type { AccountSummary } from "@/lib/api-types";
 import { authorName } from "@/lib/author-name";
 import { LiveRefresh } from "@/lib/client/realtime";
 import { type ExamWithVersion, listExams } from "@/lib/server/exams";
 import { describeAccounts } from "@/lib/server/people";
-import { listPublishedPolicyVersions } from "@/lib/server/proctor-policies";
 import { requireCollege } from "@/lib/server/staff";
 import { ExamBoard } from "./exam-board";
-import { NewExamDialog } from "./new-exam-dialog";
+import { Plus } from "@phosphor-icons/react/ssr";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Exams" };
 
@@ -28,32 +28,26 @@ export default async function ExamsPage() {
       </div>
     );
   }
-  const policies = await listPublishedPolicyVersions(staff.tenantId).catch(() => []);
-  const now = renderedAt;
-  const states = exams.map((entry) => (entry.version ? examState(entry.version, now) : "draft"));
-  const live = states.filter((state) => state === "live").length;
-  const drafts = states.filter((state) => state === "draft").length;
-  const scheduled = states.filter((state) => state === "next").length;
   const authorIds = exams.flatMap(({ exam, version }) => [exam.created_by, version?.created_by].filter((id): id is string => Boolean(id)));
   const names = authorIds.length
     ? await describeAccounts(staff.tenantId, authorIds).catch(() => new Map<string, AccountSummary>())
     : new Map<string, AccountSummary>();
 
   return (
-    <div className="animate-enter">
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
       <LiveRefresh topics={["attempts"]} />
-      <PageHeader
-        title="Exams"
-        description="Create exams, add questions, publish and assign to students. Click one to see details."
-        actions={<NewExamDialog policies={policies} />}
-      />
-
-      <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <FigureCard label="Exams" value={String(exams.length)} note="this college" />
-        <FigureCard label="Live now" value={String(live)} note={live ? "window open" : "none running"} tone={live ? "warn" : "good"} />
-        <FigureCard label="Scheduled" value={String(scheduled)} note="opens later" />
-        <FigureCard label="Drafts" value={String(drafts)} note="not published" />
-      </div>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Exams</h1>
+          <p className="text-[13px] text-ink-muted">{plural(exams.length, "exam")}. Add questions, publish, then assign to students.</p>
+        </div>
+        <Button asChild>
+          <Link href="/staff/exams/new">
+            <Plus />
+            New exam
+          </Link>
+        </Button>
+      </header>
 
       <ExamBoard
         exams={exams.map(({ exam, version, college }) => ({

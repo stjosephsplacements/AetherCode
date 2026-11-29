@@ -57,18 +57,10 @@ export default async function StudentGetStarted() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      {/* Hero */}
-      <div className="mb-10 overflow-hidden rounded-panel bg-gradient-to-br from-[#1b1640] via-[#5a210d] to-[#b84a0d] px-8 py-10 animate-enter">
-        <p className="font-[family-name:var(--font-eyebrow)] text-[10px] uppercase tracking-[0.18em] text-white/60">
-          Welcome
-        </p>
-        <h1 className="mt-2 text-[32px] font-semibold leading-tight tracking-[-0.025em] text-white">
-          Hey {firstName}
-        </h1>
-        <p className="mt-2 max-w-md text-[14px] leading-relaxed text-white/70">
-          Six things to do before your first exam. Follow them in order and you will be set.
-        </p>
-      </div>
+      <header className="mb-8 animate-enter">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Hey {firstName}</h1>
+        <p className="text-[13px] text-ink-muted">Six things to do before your first exam. Follow them in order and you will be set.</p>
+      </header>
 
       {/* Desktop: horizontal numbered track */}
       <div className="hidden lg:block">

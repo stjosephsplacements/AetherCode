@@ -1,8 +1,7 @@
-import { panel } from "@/app/admin/_dashboard/panel";
 import { EmptyState, Section } from "@/components/staff/page-header";
 import { Button } from "@/components/ui/button";
 import { gateway } from "@/lib/server/gateway";
-import { cn, formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { syncCollegePlatformProfiles } from "./profiles-actions";
 
 export type PlatformProfileRow = {
@@ -49,8 +48,8 @@ export async function ProfilesView({ collegeId }: { collegeId: string }) {
           <p className="text-xs text-ink-muted">
             {page.summary.fresh ?? 0} fresh · {page.summary.stale ?? 0} stale · {page.summary.pending ?? 0} pending · {page.summary.failed ?? 0} failed
           </p>
-          <div className="overflow-x-auto">
-            <table className={cn(panel, "w-full text-left text-xs")}>
+          <div className="overflow-x-auto rounded-panel border border-line bg-surface">
+            <table className="w-full text-left text-xs [&_td:first-child]:pl-6 [&_th:first-child]:pl-6">
               <thead className="text-ink-subtle">
                 <tr>
                   <th className="px-3 py-2 font-medium">Student</th>

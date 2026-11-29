@@ -59,9 +59,3 @@ func CanAssignRole(rules Rules, actor Actor, role Role, memberHighest *Rank) boo
 func WithinCeiling(rules Rules, actor Actor, grant Perms) bool {
 	return actor.Owner || actor.Effective.Has(rules.Administrator) || actor.Effective.Covers(grant)
 }
-
-// NeedsStepUp reports whether the grant touches an elevated flag, which requires recently
-// verified MFA (ADR-0066).
-func NeedsStepUp(rules Rules, grant Perms) bool {
-	return !grant.And(rules.Elevated).IsZero()
-}

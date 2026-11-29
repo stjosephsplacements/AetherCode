@@ -1,11 +1,11 @@
 "use client";
 
-import { BookOpen, Briefcase, Buildings, CalendarBlank, ChartBar, Chats, CodeSimple, Compass, FileText, GitFork, GraduationCap, House, Lifebuoy, ListChecks, Newspaper, NotePencil, Pulse, Question, Rocket, Scroll, ShieldCheck, TrendUp, Trophy, UserCircle, UserGear, Users } from "@phosphor-icons/react/ssr";
+import { BookOpen, Briefcase, Buildings, CalendarBlank, ChartBar, ChartDonut, Chats, CodeSimple, Compass, FileText, GitFork, GraduationCap, House, IdentificationBadge, Lifebuoy, ListChecks, Newspaper, NotePencil, Palette, Pulse, Question, Rocket, Scroll, ShieldCheck, TreeStructure, TrendUp, Trophy, UserCircle, UserGear, Users, Warning } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export const ICONS = { exams: NotePencil, home: House, questions: BookOpen, students: Users, organisation: Buildings, accounts: UserGear, roles: ShieldCheck, status: Pulse, help: Lifebuoy, practice: CodeSimple, progress: TrendUp, analytics: ChartBar, audit: Scroll, calendar: CalendarBlank, contests: Trophy, hackathons: Rocket, opensource: GitFork, interviews: Chats, blogs: Newspaper, tasks: ListChecks, profile: UserCircle, resume: FileText, community: Chats, placements: Briefcase, start: Rocket, faq: Question, explore: Compass, batch: GraduationCap };
+export const ICONS = { exams: NotePencil, home: House, questions: BookOpen, students: Users, organisation: Buildings, accounts: UserGear, roles: ShieldCheck, status: Pulse, help: Lifebuoy, practice: CodeSimple, progress: TrendUp, analytics: ChartBar, audit: Scroll, calendar: CalendarBlank, contests: Trophy, hackathons: Rocket, opensource: GitFork, interviews: Chats, blogs: Newspaper, tasks: ListChecks, profile: UserCircle, resume: FileText, community: Chats, placements: Briefcase, start: Rocket, faq: Question, explore: Compass, batch: GraduationCap, incidents: Warning, branding: Palette, dashboard: ChartDonut, departments: TreeStructure, officers: IdentificationBadge };
 
 export type NavItem = {
   href: string;

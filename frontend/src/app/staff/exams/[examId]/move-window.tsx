@@ -8,11 +8,11 @@ import { moveWindow } from "../actions";
 export function MoveWindow({ examId, ruleId, closes }: { examId: string; ruleId: string; closes: string }) {
   const [state, action] = useActionState(moveWindow, initialActionState);
   return (
-    <form action={action} className="flex flex-wrap items-center justify-end gap-2">
+    <form action={action} className="flex items-center justify-end gap-2">
       <input type="hidden" name="exam_id" value={examId} />
       <input type="hidden" name="rule_id" value={ruleId} />
-      <TextInput name="available_until" type="datetime-local" defaultValue={closes} required aria-label="New close time" className="h-8 w-auto text-xs" />
-      <SubmitButton variant="secondary" className="h-8">
+      <TextInput name="available_until" type="datetime-local" defaultValue={closes} required aria-label="New close time" className="h-9 w-60 shrink-0 text-[13px]" />
+      <SubmitButton variant="secondary" className="h-9 !rounded-[8px]">
         Move
       </SubmitButton>
       <FormMessage state={state} />

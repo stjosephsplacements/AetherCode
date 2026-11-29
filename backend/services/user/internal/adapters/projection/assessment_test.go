@@ -77,3 +77,20 @@ func TestParseAssignmentSnapshotAcceptsExamTitleAndInstructions(t *testing.T) {
 		t.Fatalf("parseAssignmentSnapshot() = %#v, %v", payload, err)
 	}
 }
+
+// A multiple-choice item is graded without a bundle: Assessment sends nulls.
+func TestParseAssignmentSnapshotAcceptsMultipleChoiceWithoutBundle(t *testing.T) {
+	t.Parallel()
+	for kind, accepted := range map[string]bool{"mcq": true, "coding": false} {
+		item := `{"exam_item_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223427","evaluation_bundle_object_key":null,"evaluation_bundle_checksum":null,"maximum_score":5,"kind":"` + kind + `"}`
+		event := messaging.Event{
+			ID: "018f4b0d-08f8-7c09-9ba7-efdf9c223451", Type: assessmentCandidateAssignmentEvent,
+			SchemaVersion: 1, AggregateType: "candidate_assignment", AggregateID: "018f4b0d-08f8-7c09-9ba7-efdf9c223422",
+			TenantID: "018f4b0d-08f8-7c09-9ba7-efdf9c223423", OccurredAt: time.Now().UTC(),
+			Payload: []byte(`{"tenant_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223423","candidate_assignment_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223422","candidate_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223424","exam_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223425","exam_version_id":"018f4b0d-08f8-7c09-9ba7-efdf9c223426","available_from":"2026-07-24T00:00:00Z","available_until":"2026-07-24T01:00:00Z","attempt_limit":1,"lifecycle_state":"active","version":1,"items":[` + item + `]}`),
+		}
+		if _, err := parseAssignmentSnapshot(event); (err == nil) != accepted {
+			t.Fatalf("%s item without a bundle: parseAssignmentSnapshot() error = %v", kind, err)
+		}
+	}
+}

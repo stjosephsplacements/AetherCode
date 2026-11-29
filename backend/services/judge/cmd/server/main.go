@@ -41,6 +41,7 @@ import (
 )
 
 func main() {
+	httpx.ExitIfHealthcheck()
 	contextValue, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(contextValue); err != nil {
@@ -233,7 +234,7 @@ func startDispatchConsumer(
 	if workerErr != nil {
 		return workerErr
 	}
-	consumer, consumerErr := amqpadapter.NewConsumer(rabbitURL, worker, repo.NewPostgres(pool, objectStorage, keyManager), logger)
+	consumer, consumerErr := amqpadapter.NewConsumer(rabbitURL, worker, repo.NewPostgres(pool, objectStorage, keyManager), dispatcherRuntime.Concurrency, logger)
 	if consumerErr != nil {
 		return consumerErr
 	}

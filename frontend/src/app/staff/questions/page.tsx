@@ -1,7 +1,7 @@
 import { Plus } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
+import { plural } from "@/app/admin/_dashboard/blocks";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { Button } from "@/components/ui/button";
 import type { AccountSummary, QuestionDetail } from "@/lib/api-types";
@@ -88,35 +88,25 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
   const total = lists.tests.length + lists.practice.length + lists.drafts.length + lists.review.length;
 
   return (
-    <div className="animate-enter">
-      <PageHeader
-        title="Questions"
-        description="Questions shared across colleges. A question must pass all tests with a model solution before you can publish it."
-        actions={
-          <>
-            {staff.canManageAccounts && categories.length > 0 && <ManageCategories categories={categories} />}
-            <ImportDialog intakeTopics={intakeTopics} />
-            <Button asChild>
-              <Link href="/staff/questions/new">
-                <Plus />
-                New question
-              </Link>
-            </Button>
-          </>
-        }
-      />
-
-      <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <FigureCard label="In bank" value={String(total)} note="loaded on this page" />
-        <FigureCard label="Tests" value={String(lists.tests.length)} note="published for exams" />
-        <FigureCard label="Drafts" value={String(lists.drafts.length)} note="not published yet" />
-        <FigureCard
-          label="To review"
-          value={String(lists.review.length)}
-          note={lists.review.length ? "waiting on staff" : "all caught up"}
-          tone={lists.review.length ? "warn" : "good"}
-        />
-      </div>
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Questions</h1>
+          <p className="text-[13px] text-ink-muted">
+            {plural(total, "question")} shared across colleges. One publishes once its model solution passes every test.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1.5 max-sm:[&>*]:flex-auto max-sm:[&>*]:px-2.5 max-sm:[&>*]:text-[13px]">
+          {staff.canManageAccounts && categories.length > 0 && <ManageCategories categories={categories} />}
+          <ImportDialog intakeTopics={intakeTopics} />
+          <Button asChild>
+            <Link href="/staff/questions/new">
+              <Plus />
+              New question
+            </Link>
+          </Button>
+        </div>
+      </header>
 
       <QuestionBoard lists={lists} languages={languages} categories={categories} initial={initial} />
     </div>

@@ -21,7 +21,8 @@ export function EditorSettingsMenu() {
         <Popover.Content
           align="end"
           sideOffset={6}
-          className="z-50 w-[300px] max-h-[80vh] overflow-y-auto animate-fade space-y-4 rounded-control border border-line bg-surface p-4 shadow-[var(--shadow-overlay)]"
+          collisionPadding={12}
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[300px] overflow-y-auto overscroll-contain animate-fade space-y-4 rounded-control border border-line bg-surface p-4 shadow-[var(--shadow-overlay)]"
         >
           <p className="text-[13px] font-semibold text-ink">Editor settings</p>
           <Row label="Font size">

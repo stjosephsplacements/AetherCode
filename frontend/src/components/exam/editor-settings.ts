@@ -14,9 +14,10 @@ export type EditorSettings = {
 };
 
 export const EDITOR_THEMES = [
-  { value: "system", label: "Match app", bg: "#171230", fg: "#ff8a3d" },
+  { value: "system", label: "Match app", bg: "#000000", fg: "#ededed" },
   { value: "light", label: "Aether light", bg: "#ffffff", fg: "#b34700" },
-  { value: "dark", label: "Aether dark", bg: "#171230", fg: "#ff8a3d" },
+  { value: "dark", label: "Aether dark", bg: "#000000", fg: "#ededed" },
+  { value: "neon", label: "Aether neon", bg: "#000000", fg: "#c6ff00" },
   { value: "github-light", label: "GitHub light", bg: "#ffffff", fg: "#cf222e" },
   { value: "solarized", label: "Solarized", bg: "#002b36", fg: "#b58900" },
   { value: "dracula", label: "Dracula", bg: "#282a36", fg: "#ff79c6" },

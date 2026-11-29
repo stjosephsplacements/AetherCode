@@ -64,6 +64,8 @@ type Realtime struct {
 	NATSURL        string
 	HealthInterval time.Duration
 	Descriptions   map[string]string
+	// PublicStatus serves the health snapshot to anonymous callers (ADR-0095).
+	PublicStatus bool
 }
 
 // RateLimit bounds local memory and protects an individual gateway instance.
@@ -188,7 +190,12 @@ func loadRealtime(upstreams map[string]*url.URL) (Realtime, error) {
 			return Realtime{}, fmt.Errorf("GATEWAY_SERVICE_DESCRIPTIONS names %q, which is not an upstream", name)
 		}
 	}
+	publicStatus := optional("GATEWAY_PUBLIC_STATUS", "off")
+	if publicStatus != "on" && publicStatus != "off" {
+		return Realtime{}, fmt.Errorf("GATEWAY_PUBLIC_STATUS must be on or off, got %q", publicStatus)
+	}
 	return Realtime{
+		PublicStatus:   publicStatus == "on",
 		Origins:        origins,
 		Cookie:         optional("GATEWAY_REALTIME_ACCESS_COOKIE", "ac_access"),
 		NATSURL:        strings.TrimSpace(os.Getenv("GATEWAY_REALTIME_NATS_URL")),

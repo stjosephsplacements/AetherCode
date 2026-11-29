@@ -77,7 +77,21 @@ func (service *Service) PublicBranding(contextValue context.Context, tenantID *s
 	if err != nil {
 		return BrandingView{}, fmt.Errorf("load public branding: %w", err)
 	}
-	return service.materializePublicBranding(contextValue, tenantID, raw)
+	view, err := materializePublicBranding(tenantID, raw)
+	if err != nil || tenantID == nil || view.AppName != nil {
+		return view, err
+	}
+	// A college row saved without a name (only logos or a colour) holds an empty
+	// string, which hides the platform name inside public_branding: ask for it.
+	if err := service.pool.QueryRow(contextValue, `SELECT tenant.public_branding(NULL)`).Scan(&raw); err != nil {
+		return BrandingView{}, fmt.Errorf("load platform branding: %w", err)
+	}
+	platform, err := materializePublicBranding(nil, raw)
+	if err != nil {
+		return BrandingView{}, err
+	}
+	view.AppName = platform.AppName
+	return view, nil
 }
 
 func (service *Service) GetBranding(contextValue context.Context, capability centralauthz.Capability, tenantID *string) (BrandingView, error) {
@@ -96,7 +110,7 @@ func (service *Service) GetBranding(contextValue context.Context, capability cen
 	if err != nil {
 		return BrandingView{}, err
 	}
-	return service.attachLogoURLs(contextValue, result)
+	return withLogoURLs(result), nil
 }
 
 func (service *Service) UpsertBranding(contextValue context.Context, capability centralauthz.Capability, command UpsertBranding) (BrandingView, error) {
@@ -129,7 +143,7 @@ func (service *Service) UpsertBranding(contextValue context.Context, capability 
 	if err != nil {
 		return BrandingView{}, err
 	}
-	return service.attachLogoURLs(contextValue, result)
+	return withLogoURLs(result), nil
 }
 
 func (service *Service) UploadBrandingLogo(contextValue context.Context, capability centralauthz.Capability, command UploadBrandingLogo) (BrandingView, error) {
@@ -190,7 +204,7 @@ func (service *Service) UploadBrandingLogo(contextValue context.Context, capabil
 	if err != nil {
 		return BrandingView{}, err
 	}
-	return service.attachLogoURLs(contextValue, result)
+	return withLogoURLs(result), nil
 }
 
 func (service *Service) ReorderBrandingLogos(contextValue context.Context, capability centralauthz.Capability, command ReorderBrandingLogos) (BrandingView, error) {
@@ -214,7 +228,7 @@ func (service *Service) ReorderBrandingLogos(contextValue context.Context, capab
 	if err != nil {
 		return BrandingView{}, err
 	}
-	return service.attachLogoURLs(contextValue, result)
+	return withLogoURLs(result), nil
 }
 
 func (service *Service) DeleteBrandingLogo(contextValue context.Context, capability centralauthz.Capability, command DeleteBrandingLogo) (BrandingView, error) {
@@ -237,7 +251,7 @@ func (service *Service) DeleteBrandingLogo(contextValue context.Context, capabil
 	if objectKey != "" && service.storage != nil {
 		_ = service.storage.Delete(context.WithoutCancel(contextValue), objectKey)
 	}
-	return service.attachLogoURLs(contextValue, result)
+	return withLogoURLs(result), nil
 }
 
 func (service *Service) PublicBrandingLogo(contextValue context.Context, logoID string) (BrandingLogoObject, error) {
@@ -300,7 +314,7 @@ func brandingObjectKey(tenantID *string, logoID string) string {
 	return fmt.Sprintf("branding/%s/logos/%s", scope, logoID)
 }
 
-func (service *Service) materializePublicBranding(contextValue context.Context, tenantID *string, raw []byte) (BrandingView, error) {
+func materializePublicBranding(tenantID *string, raw []byte) (BrandingView, error) {
 	var payload struct {
 		AppName     *string `json:"app_name"`
 		AccentColor *string `json:"accent_color"`
@@ -317,31 +331,22 @@ func (service *Service) materializePublicBranding(contextValue context.Context, 
 	view := BrandingView{TenantID: tenantID, AppName: payload.AppName, AccentColor: payload.AccentColor}
 	for _, logo := range payload.Logos {
 		view.Logos = append(view.Logos, BrandingLogo{
-			ID: logo.ID, URL: service.publicLogoURL(logo.ID), ContentType: logo.ContentType, Position: logo.Position, AltText: logo.AltText,
+			ID: logo.ID, URL: publicLogoURL(logo.ID), ContentType: logo.ContentType, Position: logo.Position, AltText: logo.AltText,
 		})
 	}
 	return view, nil
 }
 
-func (service *Service) attachLogoURLs(contextValue context.Context, view BrandingView) (BrandingView, error) {
+// withLogoURLs points each logo at the public route. Object storage is not
+// reachable from a browser, so no presigned address is handed out.
+func withLogoURLs(view BrandingView) BrandingView {
 	for index := range view.Logos {
-		if service.storage != nil {
-			url, err := service.storage.PresignGet(contextValue, brandingObjectKeyFromLogo(view.TenantID, view.Logos[index].ID), 15*time.Minute)
-			if err == nil {
-				view.Logos[index].URL = url
-				continue
-			}
-		}
-		view.Logos[index].URL = service.publicLogoURL(view.Logos[index].ID)
+		view.Logos[index].URL = publicLogoURL(view.Logos[index].ID)
 	}
-	return view, nil
+	return view
 }
 
-func brandingObjectKeyFromLogo(tenantID *string, logoID string) string {
-	return brandingObjectKey(tenantID, logoID)
-}
-
-func (service *Service) publicLogoURL(logoID string) string {
+func publicLogoURL(logoID string) string {
 	return "/v1/branding/logos/" + logoID
 }
 

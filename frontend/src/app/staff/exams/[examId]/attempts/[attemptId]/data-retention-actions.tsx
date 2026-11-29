@@ -4,7 +4,7 @@ import type { ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { TextInput } from "@/components/staff/form";
 import { api } from "@/lib/client/api";
 import { toast } from "sonner";
@@ -124,15 +124,17 @@ function ReasonDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-      <DialogContent title={title} description={description} className="p-6">
+      <DialogContent title={title} description={description}>
+        <div className="p-6 pt-4">
         <TextInput
           value={reason}
           onChange={(event: ChangeEvent<HTMLInputElement>) => onReason(event.target.value)}
           placeholder="Reason for audit log"
           maxLength={500}
-          className="mt-3 w-full"
+          className="w-full"
         />
-        <div className="mt-4 flex justify-end gap-2">
+        </div>
+        <DialogFooter>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -144,7 +146,7 @@ function ReasonDialog({
           >
             Confirm
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
