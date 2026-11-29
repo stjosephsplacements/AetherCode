@@ -7,16 +7,8 @@ export type PublishedPolicyOption = { id: string; label: string };
 export function ExamPolicyField({ policies }: { policies: PublishedPolicyOption[] }) {
   const requireChoice = policies.length > 0;
   return (
-    <>
-      <Field
-        label="Proctor policy"
-        htmlFor="exam-policy"
-        hint={
-          requireChoice
-            ? undefined
-            : "None published yet — a Standard policy will be created. Configure rules under Proctor policies."
-        }
-      >
+    <div>
+      <Field label="Proctor policy" htmlFor="exam-policy" hint={requireChoice ? undefined : "None published yet, so a Standard policy is created."}>
         <Select
           id="exam-policy"
           name="proctor_policy_version_id"
@@ -31,11 +23,11 @@ export function ExamPolicyField({ policies }: { policies: PublishedPolicyOption[
           ))}
         </Select>
       </Field>
-      <p className="text-xs text-ink-muted">
-        <Link href="/staff/proctor-policies" className="text-brand hover:underline">
+      <p className="mt-1.5 text-xs">
+        <Link href="/staff/proctor-policies" className="font-medium text-ink underline underline-offset-4">
           Manage proctor policies
         </Link>
       </p>
-    </>
+    </div>
   );
 }

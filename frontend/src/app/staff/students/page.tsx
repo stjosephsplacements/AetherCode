@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { panel } from "@/app/admin/_dashboard/panel";
-import { EmptyState, LoadError, PageHeader } from "@/components/staff/page-header";
-import { SkulletBoundary } from "@/components/skullet-suspense";
+import { Suspense } from "react";
+import { card } from "@/app/admin/_dashboard/blocks";
+import { LoadError } from "@/components/staff/page-header";
 import { inColleges } from "@/lib/server/colleges";
 import { departmentLabel, listBatches, listDepartments, listPlacement } from "@/lib/server/directory";
 import { describeAccounts } from "@/lib/server/people";
@@ -13,21 +13,22 @@ import { listRoster } from "@/lib/server/students";
 import { cn } from "@/lib/utils";
 import { EnrolDialog, ImportDialog } from "./panels";
 import { Roster, type StudentRow } from "./roster";
+import { RosterSkeleton } from "./skeleton";
 
 export const metadata: Metadata = { title: "Students" };
+
+/** When this request is being drawn; the roster counts "an hour ago" from it. */
+const requestTime = () => Date.now();
 
 export default async function StudentsPage() {
   const staff = await requireStaff();
   if (!staff.canManageAccounts) redirect("/staff");
   return (
-    <div className="animate-enter">
-      <PageHeader
-        title="Students"
-        description="Add students one by one or import a spreadsheet. Manage passwords and accounts."
-      />
-      <SkulletBoundary id="students" label="Loading students">
+    // Edge to edge, like the admin pages; each card is as tall as what it holds.
+    <div className="animate-enter -mt-4 sm:-mx-4">
+      <Suspense fallback={<RosterSkeleton />}>
         <StudentsContent staff={staff} />
-      </SkulletBoundary>
+      </Suspense>
     </div>
   );
 }
@@ -45,11 +46,11 @@ async function StudentsContent({ staff }: { staff: Awaited<ReturnType<typeof req
       }),
       listPlacement(),
     ]);
-    data = { perCollege, placement };
+    data = { perCollege, placement, renderedAt: requestTime() };
   } catch (error) {
     return <LoadError error={error} />;
   }
-  const { perCollege, placement } = data;
+  const { perCollege, placement, renderedAt } = data;
   const placements = placementDepartmentOptions(placement);
   const placementName = new Map(placements.map((option) => [option.id, option.label]));
   const batches = perCollege.flatMap(({ college, value }) => (value?.batches ?? []).map((batch) => ({ ...batch, collegeName: college.name })));
@@ -99,26 +100,33 @@ async function StudentsContent({ staff }: { staff: Awaited<ReturnType<typeof req
   );
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Students</h1>
+          <p className="text-[13px] text-ink-muted">Enrol one by one or import a spreadsheet, and look after their accounts.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">{dialogs}</div>
+      </header>
       {unreachable.length > 0 && (
-        <p role="alert" className="mb-4 text-sm text-warning">
-          Could not load: {unreachable.join(", ")}.
+        <p role="alert" className={cn(card, "px-6 py-3.5 text-[13.5px] text-warning")}>
+          Some students could not be loaded. Reload the page.
         </p>
       )}
       {batches.length === 0 ? (
-        <section className={cn(panel)}>
-          <EmptyState>
-            <p className="mb-3 text-[15px] font-medium text-ink">No batches yet</p>
+        <section className={cn(card, "px-6 py-14 text-center")}>
+          <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">No batches yet.</h2>
+          <p className="mt-2 text-[14px] text-ink-muted">
             Students belong to a batch. Create one in{" "}
-            <Link href="/staff/departments" className="text-brand hover:underline">
-              Departments
+            <Link href="/staff/departments/batches" className="font-medium text-brand hover:underline">
+              Batches
             </Link>{" "}
             first, then come back to import them.
-          </EmptyState>
+          </p>
         </section>
       ) : (
-        <Roster rows={rows} several={false} actions={dialogs} />
+        <Roster rows={rows} several={false} renderedAt={renderedAt} />
       )}
-    </>
+    </div>
   );
 }

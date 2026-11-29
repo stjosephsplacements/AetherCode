@@ -11,7 +11,7 @@ export function publishBlocker(version: QuestionVersion, verified: boolean): str
   const choice = version.kind === "mcq" || version.supported_languages.length === 0;
   if (choice) return version.kind === "mcq" ? null : "Save the options and the correct answer first.";
   if (version.sample_test_case_count === 0 || version.hidden_test_case_count === 0) return "Save at least one sample and one hidden test first.";
-  if (!verified) return "Verify the question first: a model solution has to pass every test, hidden ones included. Changing the tests asks for a new check.";
+  if (!verified) return "Pass a check in step 3 first: a model solution has to pass every test, hidden ones included. Changing the tests asks for a new check.";
   return null;
 }
 

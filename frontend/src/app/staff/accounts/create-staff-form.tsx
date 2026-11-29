@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { CredentialsTable } from "@/components/staff/credentials";
 import { Field, FormMessage, Select, SubmitButton, TextInput, initialActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogCancel, dialogFooter } from "@/components/ui/dialog";
 import type { Department } from "@/lib/api-types";
 import { type StaffState, createStaff } from "./actions";
 
@@ -73,12 +73,15 @@ export function CreateStaffDialog({
             </Field>
           </div>
           <FormMessage state={state} />
-          <SubmitButton>Create account</SubmitButton>
           {state.created && (
             <div className="pt-2">
               <CredentialsTable filename={`${state.created.username}-password.csv`} rows={[state.created]} />
             </div>
           )}
+          <div className={dialogFooter}>
+            <DialogCancel>Close</DialogCancel>
+            <SubmitButton>Create account</SubmitButton>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

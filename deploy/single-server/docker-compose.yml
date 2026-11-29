@@ -27,7 +27,8 @@ x-service: &service
 
 x-healthcheck: &healthcheck
   healthcheck:
-    test: ["CMD-SHELL", "wget --spider -q http://localhost:8080/healthz"]
+    # The service images are built from scratch: the server checks itself (httpx.ExitIfHealthcheck).
+    test: ["CMD", "/server", "healthcheck"]
     interval: 15s
     timeout: 5s
     retries: 5
@@ -156,7 +157,7 @@ services:
     environment:
       PGPASSWORD: ${JUDGE_DB_PASSWORD}
       JUDGE_ENGINE: ${JUDGE_ENGINE:-aethercode}
-      JUDGE_WORKER_CONCURRENCY: "32"
+      JUDGE_WORKER_CONCURRENCY: "8"
     volumes:
       - ./judge-languages.sh:/judge-languages.sh:ro
     depends_on:
@@ -220,8 +221,6 @@ services:
       IDENTITY_ACCESS_TOKEN_KEY_ID: ${IDENTITY_ACCESS_TOKEN_KEY_ID}
       IDENTITY_ACCESS_TOKEN_PRIVATE_KEY_BASE64: ${IDENTITY_ACCESS_TOKEN_PRIVATE_KEY_BASE64}
       IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64: ${IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64}
-      IDENTITY_MFA_KEY_REFERENCE: ${IDENTITY_MFA_KEY_REFERENCE}
-      IDENTITY_MFA_MASTER_KEYS_JSON: ${IDENTITY_MFA_MASTER_KEYS_JSON}
       IDENTITY_INTROSPECTION_ADDR: 0.0.0.0:9444
       IDENTITY_INTROSPECTION_TLS_CERT_FILE: /certs/identity.crt
       IDENTITY_INTROSPECTION_TLS_KEY_FILE: /certs/identity.key
@@ -287,6 +286,12 @@ services:
       TENANT_DB_MAX_CONNS: "8"
       TENANT_DB_MIN_CONNS: "2"
       TENANT_PROJECTION_DATABASE_URL: postgres://aether_tenant_projection_worker:${TENANT_DB_PASSWORD}@postgres:5432/aether_tenant?sslmode=disable
+      # College and platform logos (ADR-0059).
+      TENANT_STORAGE_ENDPOINT: minio:9000
+      TENANT_STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER}
+      TENANT_STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      TENANT_STORAGE_BUCKET: aethercode
+      TENANT_STORAGE_USE_SSL: "false"
     build: { context: ../../backend, dockerfile: services/tenant/Dockerfile }
 
   question-bank:
@@ -438,7 +443,7 @@ services:
       JUDGE_STORAGE_USE_SSL: "false"
       JUDGE_KMS_LOCAL_KEY: ${PLATFORM_KMS_LOCAL_KEY}
       JUDGE_DISPATCHER_ENABLED: "true"
-      JUDGE_WORKER_CONCURRENCY: "32"
+      JUDGE_WORKER_CONCURRENCY: "8"
       # The college's own execution engine, running on the host.
       JUDGE_ENGINE: ${JUDGE_ENGINE:-aethercode}
       # The AetherCode Execution Engine runs on the host (systemd, go-judge),
@@ -539,6 +544,8 @@ services:
       AETHERCODE_SSO: ${AETHERCODE_SSO:-off}
       # "on" shows "Forgot password?" and the email reset pages; set it with the IDENTITY_MAIL_* values (ADR-0091).
       PASSWORD_RESET_EMAIL: ${PASSWORD_RESET_EMAIL:-off}
+      # Where vulnerability reports go, comma separated; empty publishes no address and no security.txt.
+      SECURITY_EMAIL: ${SECURITY_EMAIL:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is not set; see setup.sh}
       # College names, colours and logos (ADR-0045); absent file, default look.
       BRANDING_FILE: /branding/branding.json

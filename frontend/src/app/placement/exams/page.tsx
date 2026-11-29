@@ -45,7 +45,7 @@ export default async function PlacementExamsPage() {
       />
 
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold tracking-[-0.01em] text-ink">Published ({published.length})</h2>
+        <h2 className="mb-2 px-1 text-[15px] font-semibold tracking-[-0.01em] text-ink">Published ({published.length})</h2>
         {published.length === 0 ? (
           <EmptyState>No published exams yet.</EmptyState>
         ) : (
@@ -53,7 +53,7 @@ export default async function PlacementExamsPage() {
             {published.map((entry) => (
               <tr key={entry.version.id}>
                 <td className="px-4 py-2.5">
-                  <Link href={`/placement/exams/${entry.exam.id}?college=${encodeURIComponent(entry.college.id)}`} className="font-medium text-ink hover:text-brand hover:underline">
+                  <Link href={`/placement/exams/${entry.exam.id}?college=${encodeURIComponent(entry.college.id)}`} className="font-medium text-ink underline-offset-4 hover:underline">
                     {entry.version.title}
                   </Link>
                 </td>
@@ -73,12 +73,12 @@ export default async function PlacementExamsPage() {
 
       {drafts.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[15px] font-semibold tracking-[-0.01em] text-ink">Drafts ({drafts.length})</h2>
+          <h2 className="mb-2 px-1 text-[15px] font-semibold tracking-[-0.01em] text-ink">Drafts ({drafts.length})</h2>
           <Table head={["Exam", "College", "Status"]}>
             {drafts.map((entry) => (
               <tr key={entry.version.id}>
                 <td className="px-4 py-2.5">
-                  <Link href={`/placement/exams/${entry.exam.id}?college=${encodeURIComponent(entry.college.id)}`} className="font-medium text-ink hover:text-brand hover:underline">
+                  <Link href={`/placement/exams/${entry.exam.id}?college=${encodeURIComponent(entry.college.id)}`} className="font-medium text-ink underline-offset-4 hover:underline">
                     {entry.version.title}
                   </Link>
                 </td>

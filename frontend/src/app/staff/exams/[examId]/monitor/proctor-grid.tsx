@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EmptyState, Section } from "@/components/staff/page-header";
 import { LocalPager } from "@/components/staff/pager";
-import { Badge, Panel } from "@/components/ui/card";
+import { Badge } from "@/components/ui/card";
 import type { ProctorGridSeverity, ProctorGridTile } from "@/lib/api-types";
 import { APIError, api } from "@/lib/client/api";
 import { paginate } from "@/lib/paginate";
 import { formatTime } from "@/lib/utils";
+import { Block } from "../exam-blocks";
 
 const POLL_MS = 10_000;
 
@@ -55,9 +55,7 @@ export function ProctorGrid({
       } catch (error) {
         if (controller.signal.aborted) return;
         setProblem(
-          error instanceof APIError && error.code === "mfa_required"
-            ? "Confirm your authenticator code again to keep viewing the camera grid. It is re-checked every five minutes."
-            : error instanceof APIError && error.status === 403
+          error instanceof APIError && error.status === 403
               ? "Viewing the camera grid needs the student personal data permission."
               : "The camera grid could not be loaded. It will retry.",
         );
@@ -72,21 +70,17 @@ export function ProctorGrid({
   }, [tenantId, versionId]);
 
   return (
-    <Section title="Camera grid" description="Attempts in progress with the newest webcam frame. Refreshes every 10 seconds.">
-      {problem ? (
-        <EmptyState>{problem}</EmptyState>
-      ) : tiles === null ? (
-        <p className="text-sm text-ink-muted">Loading…</p>
-      ) : tiles.length === 0 ? (
-        <EmptyState>No attempt is in progress.</EmptyState>
+    <Block title="Camera grid" note="Attempts in progress with the newest webcam frame. Refreshes every 10 seconds.">
+      {problem || tiles === null || tiles.length === 0 ? (
+        <p className="border-t border-line px-6 py-5 text-[13px] text-ink-muted">{problem ?? (tiles === null ? "Loading" : "No attempt is in progress.")}</p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 border-t border-line p-4 md:grid-cols-3 2xl:grid-cols-4">
           {paged.rows.map((tile) => {
             const severity = SEVERITY[tile.severity];
             const kinds = Object.entries(tile.violation_kinds);
             return (
               <li key={tile.attempt_id}>
-                <Panel className={`overflow-hidden border-2 ${severity.ring}`}>
+                <div className={`overflow-hidden rounded-[8px] border-2 ${severity.ring}`}>
                   {tile.snapshot_url ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a short-lived presigned URL
                     <img src={tile.snapshot_url} alt={`Webcam of ${rollNumber[tile.candidate_id] ?? "a candidate"}`} className="aspect-[4/3] w-full bg-surface-2 object-cover" />
@@ -105,13 +99,17 @@ export function ProctorGrid({
                     </p>
                     {tile.captured_at ? <p className="text-xs text-ink-subtle">Frame at {formatTime(tile.captured_at)}</p> : null}
                   </div>
-                </Panel>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-      <LocalPager meta={paged} onPage={setPage} noun="cameras" />
-    </Section>
+      {paged.pages > 1 && (
+        <div className="border-t border-line px-6 pb-3">
+          <LocalPager meta={paged} onPage={setPage} noun="cameras" />
+        </div>
+      )}
+    </Block>
   );
 }

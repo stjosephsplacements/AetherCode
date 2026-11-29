@@ -1,9 +1,8 @@
+import { Figures } from "@/app/staff/exams/[examId]/exam-blocks";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChartBar } from "@phosphor-icons/react/ssr";
 import { panel } from "@/app/admin/_dashboard/panel";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
-import { Tile } from "@/components/staff/tile";
 import { listDepartments, listBatches, listPlacement } from "@/lib/server/directory";
 import { inColleges } from "@/lib/server/colleges";
 import { requirePlacement } from "@/lib/server/placement";
@@ -73,18 +72,13 @@ export default async function PlacementAnalyticsPage() {
         description="How students sit across the global placement tracks shared by every college."
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Tile label="Total students">
-          <p className="font-mono text-[2rem] font-semibold text-ink">{total}</p>
-        </Tile>
-        <Tile label="Placed">
-          <p className="font-mono text-[2rem] font-semibold text-success">{assigned}</p>
-        </Tile>
-        <Tile label="Not yet placed">
-          <p className="font-mono text-[2rem] font-semibold text-ink-muted">{total - assigned}</p>
-          <p className="mt-1 text-[13px] text-ink-subtle">{percent(assigned, total)}% placed</p>
-        </Tile>
-      </div>
+      <Figures
+        items={[
+          { label: "Total students", value: total },
+          { label: "Placed", value: assigned, note: `${percent(assigned, total)}% placed` },
+          { label: "Not yet placed", value: total - assigned },
+        ]}
+      />
 
       {!stat ? (
         <p className="text-sm text-ink-muted">
@@ -93,7 +87,6 @@ export default async function PlacementAnalyticsPage() {
       ) : (
         <section className={cn(panel)}>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <ChartBar className="size-4 text-brand" />
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold text-ink">{stat.org.name}</h2>
               <p className="font-mono text-[11.5px] text-ink-subtle">{stat.org.code} · every college</p>
@@ -108,7 +101,7 @@ export default async function PlacementAnalyticsPage() {
             <ul className="divide-y divide-line">
               {tracks.map(({ track, assigned: trackCount }) => (
                 <li key={track.id} className="flex items-center gap-3 py-2.5 text-[13.5px]">
-                  <Link href={`/placement?track=${track.id}`} className="min-w-0 flex-1 truncate text-ink hover:text-brand hover:underline">
+                  <Link href={`/placement?track=${track.id}`} className="min-w-0 flex-1 truncate text-ink underline-offset-4 hover:underline">
                     {track.label}
                   </Link>
                   <span className="font-mono tabular-nums text-ink">{trackCount}</span>
@@ -121,7 +114,7 @@ export default async function PlacementAnalyticsPage() {
       )}
 
       <p className="text-[13px] text-ink-subtle">
-        <Link href="/placement/exams" className="text-brand hover:underline">
+        <Link href="/placement/exams" className="font-medium text-ink underline underline-offset-4">
           View placement exams
         </Link>{" "}
         for assessment data.

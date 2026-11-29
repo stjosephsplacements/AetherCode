@@ -14,7 +14,9 @@ export default function TermsPage() {
   const { support } = contacts();
   return (
     <DocumentPage
-      title="Terms of use"
+      title="Terms of use."
+      subtitle="What we ask of you."
+      art="terms"
       updated={SITE.legalUpdated}
       intro={
         <p>

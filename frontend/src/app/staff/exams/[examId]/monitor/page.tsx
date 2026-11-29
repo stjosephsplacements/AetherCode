@@ -1,17 +1,15 @@
-import { ArrowLeft } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { panel } from "@/app/admin/_dashboard/panel";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
-import { cn } from "@/lib/utils";
 import type { AccountSummary, ExamMonitor } from "@/lib/api-types";
 import { authorName } from "@/lib/author-name";
 import { latestVersion } from "@/lib/server/exams";
 import { gateway } from "@/lib/server/gateway";
+import { fieldStyles } from "@/components/ui/dialog";
 import { describeAccounts } from "@/lib/server/people";
 import { requireCollege } from "@/lib/server/staff";
 import { listAllStudents } from "@/lib/server/students";
-import { formatWindow } from "@/lib/utils";
+import { cn, formatWindow } from "@/lib/utils";
+import { ExamHeader, examWrap } from "../exam-blocks";
 import { MonitorBoard } from "./monitor-board";
 import { ProctorGrid } from "./proctor-grid";
 
@@ -46,19 +44,16 @@ export default async function MonitorPage({ params }: { params: Promise<{ examId
   const authorNames = Object.fromEntries(announcerIds.map((id) => [id, authorName(named, id)]));
 
   return (
-    <div className="animate-enter">
-      <Link href={`/staff/exams/${examId}`} className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="size-4" />
-        {version.title}
-      </Link>
-      <PageHeader title="Live monitor" description={`${formatWindow(version.opens_at, version.closes_at)}. Updates in real time.`} />
-      <section className={cn(panel, "mt-6 gap-4 p-5")}>
-        <MonitorBoard examId={examId} versionId={version.id} monitor={monitor} rollNumber={rollNumber} authorNames={authorNames} />
-      </section>
-      <section className={cn(panel, "mt-4 gap-4 p-5")}>
-        <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Proctor grid</h2>
-        <ProctorGrid tenantId={staff.tenantId} versionId={version.id} rollNumber={rollNumber} />
-      </section>
+    <div className={cn(examWrap, fieldStyles)}>
+      <ExamHeader examId={examId} version={version} tab="monitor" title="Live monitor" meta={`${formatWindow(version.opens_at, version.closes_at)}. Updates in real time.`} />
+      <MonitorBoard
+        examId={examId}
+        versionId={version.id}
+        monitor={monitor}
+        rollNumber={rollNumber}
+        authorNames={authorNames}
+        cameras={<ProctorGrid tenantId={staff.tenantId} versionId={version.id} rollNumber={rollNumber} />}
+      />
     </div>
   );
 }

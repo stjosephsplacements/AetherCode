@@ -4,7 +4,7 @@ import { PencilSimple, Plus } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { ActionForm, Checkbox, Field, Select, TextArea, TextInput } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 import type { CommunityPost, FeedItem } from "@/lib/api-types";
 import { isoToCollegeTime } from "@/lib/utils";
 import { savePost, saveListing } from "./actions";
@@ -48,8 +48,8 @@ export function PostDialog({ post, college, colleges }: { post?: CommunityPost; 
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger(!!post, "New post")}</DialogTrigger>
       <DialogContent title={post ? "Edit post" : "New post"} description="Markdown. Students see it once it is published." className="w-[min(94vw,760px)]">
-        <div className="min-h-0 overflow-y-auto p-6">
-          <ActionForm action={savePost} submitLabel={post ? "Save post" : "Create post"} onSuccess={() => setOpen(false)}>
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={savePost} submitLabel={post ? "Save post" : "Create post"} onSuccess={() => setOpen(false)} {...modalForm}>
             {post && <input type="hidden" name="id" value={post.id} />}
             <CollegeField colleges={colleges} college={college} id="post-college" />
             <Field label="Title" htmlFor="post-title">
@@ -79,8 +79,8 @@ export function ListingDialog({ item, college, colleges }: { item?: FeedItem; co
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger(!!item, "Add a listing")}</DialogTrigger>
       <DialogContent title={item ? "Edit listing" : "Add a listing"} description="Students find it under Contests, Hackathons or Open source." className="w-[min(94vw,720px)]">
-        <div className="min-h-0 overflow-y-auto p-6">
-          <ActionForm action={saveListing} submitLabel={item ? "Save listing" : "Add listing"} onSuccess={() => setOpen(false)}>
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={saveListing} submitLabel={item ? "Save listing" : "Add listing"} onSuccess={() => setOpen(false)} {...modalForm}>
             {item && <input type="hidden" name="id" value={item.id} />}
             <CollegeField colleges={colleges} college={college} id="listing-college" />
             <div className="grid gap-4 sm:grid-cols-2">

@@ -59,7 +59,11 @@ export async function requirePlacement(): Promise<PlacementContext> {
     }
   } else {
     const tenants = (await gateway<Page<Tenant>>("/tenant/v1/tenants?limit=100").catch(() => ({ items: [] as Tenant[] }))).items;
-    colleges = tenants.map((tenant) => ({ id: tenant.id, name: tenant.display_name }));
+    // The officer's own college goes first: pages that need one college take the first, and the other services
+    // refuse a college that has no student on the officer's tracks yet.
+    colleges = tenants
+      .map((tenant) => ({ id: tenant.id, name: tenant.display_name }))
+      .sort((a, b) => Number(b.id === viewer.tenantId) - Number(a.id === viewer.tenantId));
   }
   return { viewer, isPlatformAdmin, departmentIds, colleges, allColleges, canViewPII: canViewStudentPII(viewer) };
 }

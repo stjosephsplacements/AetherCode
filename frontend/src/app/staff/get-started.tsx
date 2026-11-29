@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checklist, type ChecklistStep } from "./checklist";
 
 /** Opens on the dashboard until the basics exist, or until the admin dismisses it. */
@@ -28,22 +28,18 @@ export function GetStarted({ steps, userId }: { steps: ChecklistStep[]; userId: 
       <DialogContent title="Get started" description={`${doneCount} of ${steps.length} done. Each step unlocks the next.`}>
         <div className="overflow-y-auto px-6 py-5">
           <Checklist steps={steps} onNavigate={() => setOpen(false)} />
-        </div>
-        <footer className="flex items-center justify-between gap-3 border-t border-line px-6 py-3">
-          <Link href="/staff/help" onClick={() => setOpen(false)} className="text-[13px] text-brand hover:underline">
+          <Link href="/staff/help" onClick={() => setOpen(false)} className="mt-4 inline-block text-[13px] text-brand hover:underline">
             How the platform works
           </Link>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => dismiss(true)}>
-              Don&apos;t show again
-            </Button>
-            <DialogClose asChild>
-              <Button variant="secondary" size="sm">
-                Later
-              </Button>
-            </DialogClose>
-          </div>
-        </footer>
+        </div>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => dismiss(true)}>
+            Don&apos;t show again
+          </Button>
+          <DialogClose asChild>
+            <Button>Later</Button>
+          </DialogClose>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

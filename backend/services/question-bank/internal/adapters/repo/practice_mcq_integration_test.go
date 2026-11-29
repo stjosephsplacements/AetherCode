@@ -33,7 +33,7 @@ func TestPracticeMcqSubmitShowsExplanations(t *testing.T) {
 		     multiple_choice, choice_explanations, supported_languages, time_limit_ms, memory_limit_kib,
 		     evaluation_bundle_object_key, evaluation_bundle_checksum, encryption_key_reference, created_by)
 		VALUES ($1, $2, 1, 'Big-O', 'Pick one.', 'easy', 'mcq', '["O(n)","O(log n)","O(1)"]'::jsonb, '{1}'::int[],
-		        false, '["Linear","Logarithmic","Constant"]'::jsonb, '[]'::jsonb, 0, 0,
+		        false, '["Linear","Logarithmic","Constant"]'::jsonb, '[]'::jsonb, 1000, 262144,
 		        repeat('c', 64), repeat('d', 64), 'local:k', $3)`,
 		versionID, questionID, staff)
 	require.NoError(t, err)

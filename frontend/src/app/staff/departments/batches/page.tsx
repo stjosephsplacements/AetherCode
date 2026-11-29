@@ -1,15 +1,12 @@
-import { ArrowRight, GraduationCap } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { card } from "@/app/admin/_dashboard/blocks";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { EditDialog } from "@/components/staff/edit-dialog";
-import { Field, TextInput } from "@/components/staff/form";
-import { EmptyState, LoadError, PageHeader } from "@/components/staff/page-header";
+import { Field, Select, TextInput } from "@/components/staff/form";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { Pager } from "@/components/staff/pager";
-import { lettermark } from "@/lib/lettermark";
 import { paginate } from "@/lib/paginate";
 import { departmentLabel, listBatches, listDepartments } from "@/lib/server/directory";
 import { collegeFor, requireStaff } from "@/lib/server/staff";
@@ -18,6 +15,8 @@ import { AddDialog } from "../add-dialog";
 import { createBatch, deleteBatch, updateBatch } from "../actions";
 
 export const metadata: Metadata = { title: "Batches" };
+
+const BASE = "/staff/departments/batches";
 
 export default async function BatchesPage({ searchParams }: { searchParams: Promise<{ department?: string; bp?: string }> }) {
   const staff = await requireStaff();
@@ -42,165 +41,174 @@ export default async function BatchesPage({ searchParams }: { searchParams: Prom
   }
 
   const { departments, batches } = data;
-  const selected = departments.find((department) => department.id === departmentParam) ?? null;
-  const scoped = selected ? batches.filter((batch) => batch.department_id === selected.id) : [];
+  const byId = new Map(departments.map((department) => [department.id, department]));
+  const selected = (departmentParam && byId.get(departmentParam)) || null;
+  // With no department chosen, every academic department's batches are listed.
+  const academic = batches.filter((batch) => byId.has(batch.department_id));
+  const scoped = selected ? academic.filter((batch) => batch.department_id === selected.id) : academic;
   const paged = paginate(scoped, bp);
-  const years = new Set(scoped.map((batch) => batch.academic_year)).size;
+  const countIn = (departmentId: string) => academic.filter((batch) => batch.department_id === departmentId).length;
+  const figures = [
+    { label: selected ? `Batches in ${selected.code}` : "Batches", value: scoped.length },
+    { label: "Academic years", value: new Set(scoped.map((batch) => batch.academic_year)).size },
+    { label: "Departments without a batch", value: departments.filter((department) => countIn(department.id) === 0).length },
+  ];
+  const filters = [
+    { key: "all", label: "All departments", title: "All departments", count: academic.length, href: BASE, active: !selected },
+    ...departments.map((department) => ({
+      key: department.id,
+      label: department.code,
+      title: department.name,
+      count: countIn(department.id),
+      href: `${BASE}?department=${department.id}`,
+      active: selected?.id === department.id,
+    })),
+  ];
+
+  const addBatch = (
+    <AddDialog
+      label="Add batch"
+      title="New batch"
+      description={selected ? `Students enrol into a batch under ${selected.name}.` : "Students enrol into a batch under a department."}
+      submitLabel="Create batch"
+      action={createBatch}
+      disabledReason={departments.length === 0 ? "Add a department first" : undefined}
+    >
+      {selected ? (
+        <input type="hidden" name="department_id" value={`${collegeId}:${selected.id}`} />
+      ) : (
+        <Field label="Department" htmlFor="batch-department">
+          <Select id="batch-department" name="department_id" required>
+            {departments.map((department) => (
+              <option key={department.id} value={`${collegeId}:${department.id}`}>
+                {departmentLabel(department)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Field label="Name" htmlFor="batch-name">
+        <TextInput id="batch-name" name="name" required placeholder={selected ? `${selected.code} A` : "CSE A"} />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Code" htmlFor="batch-code">
+          <TextInput id="batch-code" name="code" required placeholder={selected ? `${selected.code}-A` : "CSE-A"} />
+        </Field>
+        <Field label="Academic year" htmlFor="batch-year">
+          <TextInput id="batch-year" name="academic_year" required placeholder="2026-2027" pattern="\d{4}-\d{4}" />
+        </Field>
+      </div>
+    </AddDialog>
+  );
 
   return (
-    <div className="animate-enter">
-      <PageHeader
-        title="Batches"
-        description="Pick a department, then add and manage the batches students enrol into."
-      />
+    // Edge to edge, like the admin pages; each card is as tall as what it holds.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Batches</h1>
+          <p className="text-[13px] text-ink-muted">The groups students enrol into, one department and year at a time.</p>
+        </div>
+        {departments.length > 0 && addBatch}
+      </header>
 
       {departments.length === 0 ? (
-        <section className={cn(panel)}>
-          <EmptyState>
-            <p className="mb-2 text-[15px] font-medium text-ink">No departments yet</p>
+        <section className={cn(card, "px-6 py-14 text-center")}>
+          <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">No departments yet.</h2>
+          <p className="mt-2 text-[14px] text-ink-muted">
             Create a department first, then come back to add batches.{" "}
-            <Link href="/staff/departments" className="text-brand hover:underline">
+            <Link href="/staff/departments" className="font-medium text-brand hover:underline">
               Open departments
             </Link>
-          </EmptyState>
+          </p>
         </section>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-12">
-          <section className={cn(panel, "xl:col-span-4")}>
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Department</h2>
-            <p className="mt-1 text-[12.5px] text-ink-muted">Choose which department’s batches to manage.</p>
-            <ul className="mt-4 space-y-2">
-              {departments.map((department) => {
-                const count = batches.filter((batch) => batch.department_id === department.id).length;
-                const active = selected?.id === department.id;
-                return (
-                  <li key={department.id}>
-                    <Link
-                      href={`/staff/departments/batches?department=${department.id}`}
-                      className={cn(
-                        "flex items-center gap-3 rounded-control border px-3.5 py-3 transition-colors",
-                        active ? "border-brand/40 bg-brand-soft/20" : "border-line bg-hover/30 hover:bg-hover",
-                      )}
-                    >
-                      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[12px] font-semibold text-brand-soft-ink">
-                        {lettermark(department.name)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-semibold text-ink">{department.name}</span>
-                        <span className="font-mono text-[11.5px] text-ink-subtle">
-                          {department.code} · {count} batch{count === 1 ? "" : "es"}
-                        </span>
-                      </span>
-                      <ArrowRight className={cn("size-4 shrink-0", active ? "text-brand" : "text-ink-subtle")} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          {!selected ? (
-            <section className={cn(panel, "xl:col-span-8")}>
-              <EmptyState>
-                <p className="mb-2 text-[15px] font-medium text-ink">Select a department</p>
-                Choose one on the left to see and edit its batches.
-              </EmptyState>
-            </section>
-          ) : (
-            <div className="flex min-w-0 flex-col gap-3 xl:col-span-8">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <FigureCard label="Department" value={selected.code} note={selected.name} />
-                <FigureCard label="Batches" value={String(scoped.length)} note="in this department" />
-                <FigureCard label="Years" value={String(years)} note="distinct academic years" />
+        <>
+          <dl className={cn(card, "flex flex-wrap gap-px overflow-hidden bg-line")}>
+            {figures.map((figure) => (
+              <div key={figure.label} className="flex flex-1 basis-40 flex-col-reverse justify-end bg-surface px-6 py-4">
+                <dt className="mt-1.5 text-[12.5px] text-ink-muted">{figure.label}</dt>
+                <dd className="text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums text-neon-text">{figure.value}</dd>
               </div>
+            ))}
+          </dl>
 
-              <section aria-label={`Batches for ${selected.name}`} className={cn(panel, "flex-1")}>
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="grid size-8 place-items-center rounded-control bg-brand/15 text-brand">
-                      <GraduationCap className="size-4" />
-                    </span>
-                    <div>
-                      <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Batches</h2>
-                      <p className="mt-0.5 text-[12.5px] text-ink-muted">{departmentLabel(selected)}</p>
-                    </div>
-                  </div>
-                  <AddDialog
-                    label="Add batch"
-                    title="New batch"
-                    description={`Students enrol into a batch under ${selected.name}.`}
-                    submitLabel="Create batch"
-                    action={createBatch}
-                  >
-                    <input type="hidden" name="department_id" value={`${collegeId}:${selected.id}`} />
-                    <div className="grid grid-cols-3 gap-3">
-                      <Field label="Code" htmlFor="batch-code">
-                        <TextInput id="batch-code" name="code" required placeholder={`${selected.code}-A`} />
-                      </Field>
-                      <Field label="Name" htmlFor="batch-name">
-                        <TextInput id="batch-name" name="name" required placeholder={`${selected.code} A`} />
-                      </Field>
-                      <Field label="Year" htmlFor="batch-year">
-                        <TextInput id="batch-year" name="academic_year" required placeholder="2026-2027" pattern="\d{4}-\d{4}" />
-                      </Field>
-                    </div>
-                  </AddDialog>
-                </div>
+          <section aria-label="Batches" className={cn(card, "overflow-hidden")}>
+            <nav aria-label="Department" className="flex flex-wrap gap-2 px-6 py-4">
+              {filters.map((filter) => (
+                <Link
+                  key={filter.key}
+                  href={filter.href}
+                  title={filter.title}
+                  aria-current={filter.active ? "page" : undefined}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-[8px] border px-3 py-1.5 text-[13px] transition-colors",
+                    filter.active ? "border-neon/40 bg-neon/10 font-medium text-ink" : "border-line-strong text-ink-muted hover:bg-hover hover:text-ink",
+                  )}
+                >
+                  {filter.label}
+                  <span className="text-[12px] tabular-nums text-ink-subtle">{filter.count}</span>
+                </Link>
+              ))}
+            </nav>
 
-                {scoped.length === 0 ? (
-                  <EmptyState>
-                    <p className="mb-2 text-[15px] font-medium text-ink">No batches yet</p>
-                    Create a batch so students have somewhere to enrol under {selected.name}.
-                  </EmptyState>
-                ) : (
-                  <>
-                    <ul className="space-y-2">
-                      {paged.rows.map((batch) => (
-                        <li key={batch.id} className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-hover/30 px-3.5 py-3 sm:flex-nowrap">
-                          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[12px] font-semibold text-brand-soft-ink">
-                            {lettermark(batch.name)}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate text-[14px] font-semibold text-ink" title={batch.name}>
-                                {batch.name}
-                              </span>
-                              <span className="font-mono text-[11.5px] text-ink-subtle">{batch.code}</span>
-                            </div>
-                            <p className="mt-1 font-mono text-[11.5px] text-ink-subtle">{batch.academic_year}</p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <EditDialog
-                              title={`Edit ${batch.name}`}
-                              fields={[
-                                { name: "name", label: "Name", value: batch.name },
-                                { name: "code", label: "Code", value: batch.code },
-                                { name: "academic_year", label: "Academic year", value: batch.academic_year, hint: "Like 2026-2030." },
-                              ]}
-                              onSave={async (changes) => {
-                                "use server";
-                                return updateBatch(collegeId, batch.id, changes);
-                              }}
-                            />
-                            <ConfirmDelete
-                              title={`Delete ${batch.name}?`}
-                              description="A batch that still has students cannot be deleted: move them first."
-                              onConfirm={async (reason) => {
-                                "use server";
-                                return deleteBatch(collegeId, batch.id, reason);
-                              }}
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                    <Pager meta={paged} param="bp" noun="batches" />
-                  </>
-                )}
-              </section>
-            </div>
-          )}
-        </div>
+            {scoped.length === 0 ? (
+              <div className="border-t border-line px-6 py-12 text-center">
+                <h2 className="font-[family-name:var(--font-display-serif)] text-[2rem] leading-tight text-ink">No batches yet.</h2>
+                <p className="mt-2 text-[14px] text-ink-muted">Create a batch so students have somewhere to enrol{selected ? ` under ${selected.name}` : ""}.</p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
+                {paged.rows.map((batch) => {
+                  const department = byId.get(batch.department_id)!;
+                  return (
+                    <li key={batch.id} className="grid items-center gap-x-6 gap-y-3 px-6 py-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_8rem_13rem]">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[14.5px] font-semibold text-ink" title={batch.name}>
+                            {batch.name}
+                          </p>
+                          <p className="mt-0.5 truncate font-mono text-[12px] text-ink-subtle">{batch.code}</p>
+                        </div>
+                      </div>
+                      <p className="truncate text-[13px] text-ink-muted" title={department.name}>
+                        {department.name}
+                      </p>
+                      <p className="text-[13px] tabular-nums text-ink-muted">{batch.academic_year}</p>
+                      <div className="flex flex-wrap items-center gap-1 lg:justify-end">
+                        <EditDialog
+                          title={`Edit ${batch.name}`}
+                          fields={[
+                            { name: "name", label: "Name", value: batch.name },
+                            { name: "code", label: "Code", value: batch.code },
+                            { name: "academic_year", label: "Academic year", value: batch.academic_year, hint: "Like 2026-2030." },
+                          ]}
+                          onSave={async (changes) => {
+                            "use server";
+                            return updateBatch(collegeId, batch.id, changes);
+                          }}
+                        />
+                        <ConfirmDelete
+                          title={`Delete ${batch.name}?`}
+                          description="A batch that still has students cannot be deleted: move them first."
+                          onConfirm={async (reason) => {
+                            "use server";
+                            return deleteBatch(collegeId, batch.id, reason);
+                          }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {paged.pages > 1 && (
+              <div className="border-t border-line px-6 py-3.5 [&>nav]:mt-0">
+                <Pager meta={paged} param="bp" noun="batches" />
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

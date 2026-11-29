@@ -1,15 +1,16 @@
 import { cookies } from "next/headers";
 import { AccountMenu } from "@/components/account-menu";
 import { Brand } from "@/components/brand";
+import { BrandAccent } from "@/components/brand-accent";
+import { InstitutionMark } from "@/components/institution-mark";
 import { type NavGroup, StaffMenu, StaffPath, ThemeToggle } from "@/components/staff/staff-nav";
 import { StaffSidebar } from "@/components/staff/staff-sidebar";
-import { accentStyle } from "@/lib/branding";
 import { LiveIndicator, RealtimeProvider } from "@/lib/client/realtime";
 import type { Brand as CollegeBrand } from "@/lib/server/branding";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import type { Viewer } from "@/lib/viewer";
 
-/** Console shell: floating sidebar + rounded work surface, one realtime socket. */
+/** Console shell: a flat sidebar beside one framed work area, one realtime socket. */
 export async function StaffShell({
   viewer,
   tenantId,
@@ -31,26 +32,28 @@ export async function StaffShell({
 }) {
   return (
     <RealtimeProvider tenantId={tenantId}>
-      <div
-        className="flex h-dvh gap-[var(--shell-gap)] overflow-hidden bg-canvas p-[var(--shell-gap)]"
-        style={brand?.color ? accentStyle(brand.color) : undefined}
-      >
+      <BrandAccent color={brand?.color} />
+      <div className="flex h-dvh overflow-hidden bg-sidebar lg:py-2 lg:pr-2 print:bg-canvas print:p-0">
         <StaffSidebar
           home={home}
           consoleLabel={consoleLabel}
           viewer={viewer}
           groups={groups}
           college={college}
-          brand={<Brand brand={brand} size={20} />}
+          brand={<Brand size={20} />}
           initiallyCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"}
         />
 
-        {/* Rounded work surface stays fixed; only <main> scrolls. */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-panel)]">
-          <header className="z-20 flex h-[var(--shell-header)] shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6 print:hidden">
-            <StaffMenu groups={groups} college={college} title={consoleLabel} />
-            <StaffPath groups={groups} />
-            <div className="ml-auto flex items-center gap-2">
+        {/* The frame stays fixed; only <main> scrolls. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas lg:rounded-panel lg:border lg:border-line print:border-0">
+          {/* Equal side columns keep the institution in the true centre. */}
+          <header className="z-20 grid h-[var(--shell-header)] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-line px-4 sm:px-6 print:hidden">
+            <div className="flex min-w-0 items-center gap-3">
+              <StaffMenu groups={groups} college={college} title={consoleLabel} />
+              <StaffPath groups={groups} />
+            </div>
+            <InstitutionMark brand={brand} className="max-w-[40vw] lg:max-w-[28rem]" />
+            <div className="col-start-3 flex items-center justify-end gap-2">
               <LiveIndicator />
               <ThemeToggle />
               <div className="lg:hidden">

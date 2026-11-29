@@ -71,7 +71,7 @@ final-verdict P95 target.
 
 Working end to end through the gateway (verified by
 [`deploy/single-server/smoke.py`](../deploy/single-server/smoke.py)):
-- identity: login by username or roll number, MFA and recovery;
+- identity: login by username or roll number, and recovery;
   administrator-provisioned accounts and CSV student import (ADR-0019);
 - colleges, departments, batches, roles and placement affiliations;
 - staff authoring into a global question bank with server-built, encrypted,

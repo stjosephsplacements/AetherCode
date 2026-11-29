@@ -1,8 +1,8 @@
-import { ArrowUpRight, ChartBar, Eye, MonitorPlay } from "@phosphor-icons/react/ssr";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { deleteExam } from "@/app/staff/exams/actions";
+import { BatchesDialog } from "@/app/staff/exams/batches-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import type { ExamVersion } from "@/lib/api-types";
 import { collegeHref } from "@/lib/links";
 import { cn, formatDuration, formatWindow } from "@/lib/utils";
@@ -26,30 +26,41 @@ export function ExamPeek({ exam, now, className, children, label }: { exam: { ex
         {children}
       </DialogTrigger>
       <DialogContent title={version.title} description={formatWindow(version.opens_at, version.closes_at)}>
-        <div className="space-y-5 p-6">
-          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-control border border-line bg-line">
+        <div className="p-6 pt-4">
+          <dl className="flex flex-wrap gap-px overflow-hidden rounded-[8px] border border-line bg-line">
             {[
               ["State", STATE_LABEL[state]],
               ["Duration", formatDuration(version.duration_seconds)],
               ["Version", `v${version.version_number}`],
             ].map(([term, value]) => (
-              <div key={term} className="bg-surface px-4 py-3">
-                <dt className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">{term}</dt>
-                <dd className={cn("mt-1 text-sm font-medium", term === "State" && state === "live" ? "text-brand" : "text-ink")}>{value}</dd>
+              <div key={term} className="flex-1 basis-28 bg-surface px-4 py-2.5">
+                <dt className="text-[12px] text-ink-subtle">{term}</dt>
+                <dd className={cn("mt-0.5 text-[13.5px] font-medium", term === "State" && state === "live" ? "text-warning" : "text-ink")}>{value}</dd>
               </div>
             ))}
           </dl>
-          <div className="flex flex-wrap gap-2">
+        </div>
+        <DialogFooter>
             <Button asChild>
               <CollegeLink href={collegeHref(`/staff/exams/${id}`, exam.college?.id)}>
                 Open exam
-                <ArrowUpRight />
               </CollegeLink>
             </Button>
+            {state !== "draft" && !exam.college && (
+              <BatchesDialog
+                examId={id}
+                version={version}
+                closed={state === "closed"}
+                trigger={
+                  <Button type="button" variant="secondary">
+                    Batches
+                  </Button>
+                }
+              />
+            )}
             {(state === "live" || state === "closed") && (
               <Button asChild variant="secondary">
                 <CollegeLink href={collegeHref(`/staff/exams/${id}/monitor`, exam.college?.id)}>
-                  <MonitorPlay />
                   Monitor
                 </CollegeLink>
               </Button>
@@ -57,14 +68,12 @@ export function ExamPeek({ exam, now, className, children, label }: { exam: { ex
             {state === "closed" && (
               <Button asChild variant="secondary">
                 <CollegeLink href={collegeHref(`/staff/exams/${id}/results`, exam.college?.id)}>
-                  <ChartBar />
                   Results
                 </CollegeLink>
               </Button>
             )}
-            <Button asChild variant="ghost">
+            <Button asChild variant="secondary">
               <CollegeLink href={collegeHref(`/staff/exams/${id}/preview`, exam.college?.id)}>
-                <Eye />
                 Preview
               </CollegeLink>
             </Button>
@@ -74,11 +83,11 @@ export function ExamPeek({ exam, now, className, children, label }: { exam: { ex
                 title={`Delete ${version.title}?`}
                 description="It has never been published. A published exam cannot be deleted."
                 confirmText={version.title}
-                onConfirm={(reason) => deleteExam(id, reason)}
+                // Bound, not wrapped: server pages render this too, and only a server action may cross to the dialog.
+                onConfirm={deleteExam.bind(null, id)}
               />
             )}
-          </div>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

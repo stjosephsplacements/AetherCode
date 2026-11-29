@@ -29,11 +29,15 @@ export function AnalyticsView({ data, several, actions, notice, scope, tabs }: {
   const spreadOf = spread(attempts.map((attempt) => attempt.share));
   return (
     <div className="animate-enter">
-      {tabs}
       <PageHeader
         title="Analytics"
         description={`Graded results across ${scope}. Pass means at least ${percent(PASS_SHARE)} of the marks.`}
-        actions={actions}
+        actions={
+          <>
+            {tabs}
+            {actions}
+          </>
+        }
       />
       {notice}
       {attempts.length === 0 ? (
@@ -76,7 +80,7 @@ export function AnalyticsView({ data, several, actions, notice, scope, tabs }: {
                   ["Under the mark", String(spreadOf.below)],
                 ].map(([term, value]) => (
                   <div key={term}>
-                    <dt className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-subtle">{term}</dt>
+                    <dt className="text-[12.5px] text-ink-muted">{term}</dt>
                     <dd className="mt-1 text-[17px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{value}</dd>
                   </div>
                 ))}

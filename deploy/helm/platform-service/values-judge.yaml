@@ -33,7 +33,7 @@ config:
   JUDGE_ENGINE_COMPATIBILITY_APPROVED: "{{ .Values.engineApproved }}"
   JUDGE_STORAGE_BUCKET: "aethercode"
   JUDGE_DISPATCHER_ENABLED: "true"
-  JUDGE_WORKER_CONCURRENCY: "32"
+  JUDGE_WORKER_CONCURRENCY: "8"
   JUDGE_ENGINE: "{{ .Values.engine }}"
   AETHERCODE_ENGINE_URL: "{{ .Values.global.engineUrl }}"
 

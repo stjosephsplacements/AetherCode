@@ -80,7 +80,7 @@ func TestGetPracticeSubmissionRejectsInvalidID(t *testing.T) {
 func TestStartPracticeRejectsWhenJudgeNotConfigured(t *testing.T) {
 	t.Parallel()
 	service := testService(newFakeStorage()) // modelChecks is nil
-	_, err := service.StartPractice(context.Background(), centralauthz.Capability{}, StartPractice{
+	_, err := service.StartPractice(context.Background(), centralauthz.Capability{}, centralauthz.Capability{}, StartPractice{
 		QuestionID: practiceTestUUID, Language: "python3", Mode: "run", Source: "print(1)",
 	})
 	if err == nil {
@@ -100,7 +100,7 @@ func TestStartPracticeRejectsInvalidFields(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := service.StartPractice(context.Background(), centralauthz.Capability{}, cmd)
+			_, err := service.StartPractice(context.Background(), centralauthz.Capability{}, centralauthz.Capability{}, cmd)
 			if err == nil {
 				t.Fatalf("StartPractice accepted invalid input for %q", name)
 			}

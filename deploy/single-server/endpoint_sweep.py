@@ -2,34 +2,22 @@
 
     python3 endpoint_sweep.py [admin-credentials-file] [gateway-url]
 
-The credentials file is the one smoke.py uses ("<email> <password> <totp secret>"). For each operation
+The credentials file is the one smoke.py uses ("<email> <password>"). For each operation
 in the services' OpenAPI files the sweep sends: a request without a token (a secured operation must
 answer 401/403), the same as the platform administrator, a department user and a student, then
 malformed bodies on writes. Read operations use real ids discovered from the college; writes use
 random ids so nothing real is changed. Any 5xx, any 2xx for an anonymous caller on a secured
 operation, and any secret in an error body fails the run. Run it against a test platform.
 """
-import base64, glob, hashlib, hmac, json, os, re, struct, sys, time, urllib.error, urllib.request, uuid
+import glob, json, os, re, sys, time, urllib.error, urllib.request, uuid
 import yaml
 
 CREDENTIALS = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/aethercode-admin.txt")
 BASE = (sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8380") + "/api"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "backend", "services")
 words = open(CREDENTIALS).read().split()
-admin_email, admin_password, admin_totp = words[0], words[1], (words[2] if len(words) > 2 else None)
+admin_email, admin_password = words[0], words[1]
 run = uuid.uuid4().hex[:6]
-last_step = [0]
-
-
-def totp(secret):
-    step = int(time.time() // 30)
-    if step <= last_step[0]:
-        time.sleep((step + 1) * 30 - time.time() + 0.5)
-        step = int(time.time() // 30)
-    last_step[0] = step
-    digest = hmac.new(base64.b32decode(secret.upper() + "=" * (-len(secret) % 8)), struct.pack(">Q", step), hashlib.sha1).digest()
-    offset = digest[-1] & 15
-    return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 10**6:06d}"
 
 
 def http(method, path, body=None, token=None, raw=None):
@@ -55,19 +43,12 @@ def http(method, path, body=None, token=None, raw=None):
     return status, payload
 
 
-def login(identifier, password, secret=None):
-    status, payload = http("POST", "/identity/v1/auth/login", {"identifier": identifier, "password": password})
-    pair = json.loads(payload)
-    if pair.get("mfa_required"):
-        _, payload = http("POST", "/identity/v1/auth/mfa/verify-login", {"mfa_challenge_token": pair["mfa_challenge_token"], "code": totp(secret)})
-        pair = json.loads(payload)
-    return pair["access_token"]
+def login(identifier, password):
+    _, payload = http("POST", "/identity/v1/auth/login", {"identifier": identifier, "password": password})
+    return json.loads(payload)["access_token"]
 
 
-admin = login(admin_email, admin_password, admin_totp)
-if admin_totp:
-    _, payload = http("POST", "/identity/v1/auth/mfa/step-up", {"code": totp(admin_totp)}, admin)
-    admin = json.loads(payload)["access_token"]
+admin = login(admin_email, admin_password)
 
 
 def get(path, token=admin):

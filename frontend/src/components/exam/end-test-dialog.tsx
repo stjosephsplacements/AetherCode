@@ -2,6 +2,7 @@
 
 import { CheckCircle, CircleDashed, CircleNotch, CodeBlock } from "@phosphor-icons/react/ssr";
 import { AlertDialog } from "radix-ui";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { PaperItem } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
@@ -35,11 +36,11 @@ export function EndTestDialog({
         </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 animate-fade bg-[rgb(20_20_19/0.45)]" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-[460px] -translate-x-1/2 -translate-y-1/2 animate-enter flex-col rounded-surface border border-line bg-surface shadow-[var(--shadow-overlay)]">
-          <div className="p-6 pb-4">
-            <AlertDialog.Title className="display text-[1.5rem] text-ink">End your test?</AlertDialog.Title>
-            <AlertDialog.Description className="mt-2 text-sm leading-relaxed text-ink-muted">
+        <AlertDialog.Overlay className="dialog-scrim fixed inset-0 z-50 animate-fade" />
+        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-[460px] -translate-x-1/2 -translate-y-1/2 animate-enter flex-col rounded-[12px] border border-line-strong bg-surface shadow-[var(--shadow-overlay)] overflow-hidden">
+          <div className="px-6 pb-4 pt-5">
+            <AlertDialog.Title className="text-[16px] font-semibold leading-6 tracking-[-0.01em] text-ink">End your test?</AlertDialog.Title>
+            <AlertDialog.Description className="mt-1 text-[13px] leading-5 text-ink-muted">
               {counts.submitted} submitted, {counts.saved} saved but not submitted, {counts.empty} not attempted. Saved code is evaluated
               when you end, and each question keeps its best score. You can’t come back after this.
             </AlertDialog.Description>
@@ -76,14 +77,14 @@ export function EndTestDialog({
               );
             })}
           </ul>
-          <div className="flex justify-end gap-2 p-6 pt-5">
+          <DialogFooter className="mt-5">
             <AlertDialog.Cancel asChild>
-              <Button variant="ghost">Keep working</Button>
+              <Button variant="secondary">Keep working</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
               <Button onClick={onEnd}>End test</Button>
             </AlertDialog.Action>
-          </div>
+          </DialogFooter>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

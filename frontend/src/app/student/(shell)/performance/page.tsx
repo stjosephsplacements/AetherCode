@@ -1,8 +1,7 @@
-import { Fire, Medal, Percent, Trophy } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { Figures } from "@/app/staff/exams/[examId]/exam-blocks";
 import { EmptyState, PageHeader } from "@/components/staff/page-header";
 import { Pager } from "@/components/staff/pager";
 import type { Attempt, AttemptResult, CandidateAssignment, PracticeProgress } from "@/lib/api-types";
@@ -19,21 +18,6 @@ import { SolvedBars } from "../progress/solved-bars";
 export const metadata: Metadata = { title: "Performance" };
 
 const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
-
-function Tile({ icon, label, value, note }: { icon: ReactNode; label: string; value: string; note?: string }) {
-  return (
-    <div className="rounded-panel border border-line bg-surface shadow-[var(--shadow-panel)] p-5">
-      <div className="flex items-center justify-between">
-        <span className="font-[family-name:var(--font-eyebrow)] text-[10.5px] uppercase tracking-[0.14em] text-ink-subtle">{label}</span>
-        <span aria-hidden className="grid size-8 place-items-center rounded-control bg-hover text-ink-muted">
-          {icon}
-        </span>
-      </div>
-      <p className="mt-3 font-mono text-[28px] font-semibold leading-none tracking-tight text-ink">{value}</p>
-      {note && <p className="mt-1.5 text-[12.5px] text-ink-muted">{note}</p>}
-    </div>
-  );
-}
 
 export default async function PerformancePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const viewer = await requireViewer();
@@ -65,23 +49,26 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
       <LiveRefresh topics={["grading"]} />
       <PageHeader title="Performance" description="Your scores, practice progress and streak." />
 
-      <section aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile icon={<Medal className="size-4" />} label="Exams taken" value={String(finished.length)} note={finished.length === 1 ? "exam finished" : "exams finished"} />
-        <Tile icon={<Percent className="size-4" />} label="Average score" value={average === null ? "-" : `${Math.round(average * 100)}%`} note={average === null ? "once results are released" : `over ${released.length} released`} />
-        <Tile
-          icon={<Trophy className="size-4" />}
-          label="Practice accepted"
-          value={practice && practice.submissions > 0 ? `${Math.round((practice.accepted / practice.submissions) * 100)}%` : "-"}
-          note={practice ? `${practice.accepted} of ${practice.submissions} submissions` : undefined}
+      <div>
+        <Figures
+          items={[
+            { label: "Exams taken", value: finished.length, note: finished.length === 1 ? "exam finished" : "exams finished" },
+            { label: "Average score", value: average === null ? "-" : `${Math.round(average * 100)}%`, note: average === null ? "once results are released" : `over ${released.length} released` },
+            {
+              label: "Practice accepted",
+              value: practice && practice.submissions > 0 ? `${Math.round((practice.accepted / practice.submissions) * 100)}%` : "-",
+              note: practice ? `${practice.accepted} of ${practice.submissions} submissions` : undefined,
+            },
+            { label: "Day streak", value: streak, note: streak > 0 ? "days in a row" : "practise today to start" },
+          ]}
         />
-        <Tile icon={<Fire className="size-4" />} label="Day streak" value={String(streak)} note={streak > 0 ? "days in a row" : "practice today to start"} />
-      </section>
+      </div>
 
       {practice && (
-        <section aria-label="Practice" className="mt-8">
+        <section aria-label="Practice" className="mt-6">
           <h2 className="mb-2.5 text-[15px] font-semibold tracking-[-0.01em] text-ink">Practice</h2>
           {practice.available > 0 ? <SolvedBars progress={practice} /> : <EmptyState>No practice problems yet. Your faculty adds them.</EmptyState>}
-          <div className="mt-3 rounded-panel border border-line bg-surface shadow-[var(--shadow-panel)] p-5">
+          <div className="mt-3 rounded-panel border border-line bg-surface p-5">
             <p className="text-[13px] text-ink-muted">
               Practised on <span className="font-medium text-ink">{recentDays}</span> day{recentDays === 1 ? "" : "s"} in the last six months
             </p>
@@ -89,7 +76,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
               {grid.map((column) => (
                 <div key={column[0]!.day} className="flex flex-none flex-col gap-[3px]">
                   {column.map((cell) => (
-                    <span key={cell.day} title={cell.day} className={cn("size-3 rounded-chip", cell.future ? "bg-transparent" : cell.active ? "bg-brand" : "bg-line-strong")} />
+                    <span key={cell.day} title={cell.day} className={cn("size-3 rounded-chip", cell.future ? "bg-transparent" : cell.active ? "bg-neon-text" : "bg-hover")} />
                   ))}
                 </div>
               ))}
@@ -98,12 +85,12 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
         </section>
       )}
 
-      <section aria-label="Exams" className="mt-8">
+      <section aria-label="Exams" className="mt-6">
         <h2 className="mb-2.5 text-[15px] font-semibold tracking-[-0.01em] text-ink">Exam results</h2>
         {paged.total === 0 ? (
           <EmptyState>Exams you finish appear here with their scores.</EmptyState>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-panel)]">
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
             {results.map(({ attempt, result }) => {
               const share = result?.released && result.maximum_score > 0 ? Math.round((result.score / result.maximum_score) * 100) : null;
               return (
@@ -115,7 +102,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
                     </div>
                     {share !== null && (
                       <span className="hidden h-1.5 w-32 overflow-hidden rounded-pill bg-line sm:block" aria-hidden>
-                        <span className="block h-full rounded-pill bg-brand" style={{ width: `${share}%` }} />
+                        <span className="block h-full rounded-pill bg-neon-text" style={{ width: `${share}%` }} />
                       </span>
                     )}
                     <span className="w-24 text-right font-mono text-sm tabular-nums text-ink">

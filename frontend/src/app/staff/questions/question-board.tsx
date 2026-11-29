@@ -1,18 +1,18 @@
 "use client";
 
 import { companiesIn, companyName, isCompanyTag, matchesCompany } from "@/lib/companies";
-import { CaretRight, MagnifyingGlass, X } from "@phosphor-icons/react/ssr";
+import { MagnifyingGlass, X } from "@phosphor-icons/react/ssr";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Select } from "@/components/staff/form";
 import { LocalPager } from "@/components/staff/pager";
-import { Tile } from "@/components/staff/tile";
+import { card, plural } from "@/app/admin/_dashboard/blocks";
 import { Badge } from "@/components/ui/card";
 import type { Category } from "@/lib/api-types";
+import { inFolderOrder } from "@/lib/categories";
 import { type Language, nameOf } from "@/lib/languages";
 import { paginate } from "@/lib/paginate";
 import { cn } from "@/lib/utils";
-import { FolderCard } from "./folder-card";
 import { QuestionPeek } from "./question-peek";
 
 export type QuestionRow = {
@@ -42,16 +42,18 @@ export type QuestionRow = {
 export type Lists = { tests: QuestionRow[]; practice: QuestionRow[]; drafts: QuestionRow[]; review: QuestionRow[] };
 export type ListKey = keyof Lists;
 
-const TABS: { key: ListKey; label: string; empty: string }[] = [
-  { key: "tests", label: "Tests", empty: "No published test questions yet. Write one and publish it." },
-  { key: "practice", label: "Practice", empty: "No practice problems yet. Open a published question and switch it to Practice." },
-  { key: "drafts", label: "My drafts", empty: "You have no drafts." },
-  { key: "review", label: "To review", empty: "Nothing is waiting for a review." },
+const TABS: { key: ListKey; label: string; note: string; heading: string; empty: string }[] = [
+  { key: "tests", label: "Tests", note: "published for exams", heading: "No test questions", empty: "Write a question and publish it." },
+  { key: "practice", label: "Practice", note: "open to students", heading: "No practice problems", empty: "Open a published question and switch it to Practice." },
+  { key: "drafts", label: "My drafts", note: "not published yet", heading: "No drafts", empty: "A new or imported question waits here until it is published." },
+  { key: "review", label: "To review", note: "waiting on staff", heading: "All caught up", empty: "Nothing is waiting for a review." },
 ];
 
 // The address value for the folder of questions that have no category.
 const UNCATEGORISED = "uncategorised";
 const LEVELS = ["easy", "medium", "hard"] as const;
+const DOT = { easy: "bg-success", medium: "bg-warning", hard: "bg-danger" } as const;
+const ROW = "grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-4 px-6 sm:grid-cols-[minmax(0,1fr)_5.5rem_9rem]";
 
 export function QuestionBoard({ lists, languages, categories, initial }: { lists: Lists; languages: Language[]; categories: Category[]; initial: ListKey }) {
   const [tab, setTab] = useState<ListKey>(initial);
@@ -83,291 +85,298 @@ export function QuestionBoard({ lists, languages, categories, initial }: { lists
       (!needle || row.title.toLowerCase().includes(needle) || row.slug.includes(needle) || row.tags.some((entry) => entry.includes(needle))),
   );
   // An older question bank has no categories; its questions sit in one "Uncategorised" folder, as the backfill files them.
-  // A folder's card counts its sub-folders' questions too; `rows` are the ones filed directly in it (ADR-0058).
-  const known = new Set(categories.map((entry) => entry.id));
-  const flat = (categories.length > 0 ? categories : [{ id: "", name: "Uncategorised", question_count: 0 }]).map((entry) => ({ ...entry, parent_id: entry.parent_id && known.has(entry.parent_id) ? entry.parent_id : null, rows: rows.filter((row) => row.categoryId === entry.id) }));
-  const folders = flat.map((entry) => {
-    const deep = [...entry.rows, ...flat.filter((child) => child.parent_id === entry.id).flatMap((child) => child.rows)];
-    return { ...entry, deep, children: flat.filter((child) => child.parent_id === entry.id), levels: { easy: deep.filter((row) => row.difficulty === "easy").length, medium: deep.filter((row) => row.difficulty === "medium").length, hard: deep.filter((row) => row.difficulty === "hard").length } };
+  const entries = categories.length > 0 ? categories : [{ id: "", name: "Uncategorised", question_count: 0 }];
+  // A folder holds its own questions and its sub-folders' (ADR-0058).
+  const folders = inFolderOrder(entries).map(({ category, depth }) => {
+    const ids = new Set([category.id, ...(depth === 0 ? entries.filter((child) => child.parent_id === category.id).map((child) => child.id) : [])]);
+    return { id: category.id, name: category.name, parentId: depth === 1 ? category.parent_id : null, ids };
   });
-  const filtering = Boolean(needle) || difficulty !== "all" || tag !== "all" || selectedCompany !== "all";
   const open = folders.find((entry) => (entry.id || UNCATEGORISED) === folder) ?? null;
-  const parentOfOpen = open?.parent_id ? folders.find((entry) => entry.id === open.parent_id) : undefined;
-  const topFolders = folders.filter((entry) => !entry.parent_id);
-  const shown = filtering ? topFolders.filter((entry) => entry.deep.length > 0) : topFolders;
-  const subFolders = open ? folders.filter((entry) => entry.parent_id === open.id && (!filtering || entry.deep.length > 0)) : [];
-  const empty = TABS.find((entry) => entry.key === tab)!.empty;
-  // Questions and folders page separately; changing the list, a filter or the open folder starts them at page 1 again.
+  const parentOfOpen = open?.parentId ? folders.find((entry) => entry.id === open.parentId) : undefined;
+  const within = (list: QuestionRow[], ids: Set<string>) => list.filter((row) => ids.has(row.categoryId));
+  const found = (open ? within(rows, open.ids) : [...rows]).sort((a, b) => LEVELS.indexOf(a.difficulty) - LEVELS.indexOf(b.difficulty));
+  const filtering = Boolean(needle) || difficulty !== "all" || tag !== "all" || selectedCompany !== "all";
+  const current = TABS.find((entry) => entry.key === tab)!;
+  // With nothing but the built-in folder, a list of folders would only repeat "All questions".
+  const hasFolders = categories.some((category) => category.name !== "Uncategorised");
+  const mixRows = open ? within(lists[tab], open.ids) : lists[tab];
+  const attention = attentionItems(lists);
+  const hasAttention = attention.length > 0 || lists.review.length > 0;
+  const hasAside = hasFolders || hasAttention || mixRows.length > 0;
+  // Changing the list, a filter or the open folder starts at page 1 again.
   const resetKey = [tab, query, difficulty, tag, selectedCompany, folder ?? ""].join("\u0000");
-  const [pageState, setPageState] = useState({ key: resetKey, question: 1, folder: 1 });
-  const current = pageState.key === resetKey ? pageState : { key: resetKey, question: 1, folder: 1 };
-  const questionPage = paginate(open ? [...open.rows].sort((a, b) => LEVELS.indexOf(a.difficulty) - LEVELS.indexOf(b.difficulty)) : [], current.question);
-  const folderPage = paginate(shown, current.folder, 24);
+  const [pageState, setPageState] = useState({ key: resetKey, page: 1 });
+  const paged = paginate(found, pageState.key === resetKey ? pageState.page : 1);
 
   return (
-    <div className="grid gap-3">
-      <div role="group" aria-label="Question lists" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {TABS.map(({ key, label }) => {
+    <>
+      <div role="group" aria-label="Question lists" className={cn(card, "grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4")}>
+        {TABS.map(({ key, label, note }) => {
           const active = key === tab;
           const urgent = key === "review" && lists.review.length > 0;
           return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setTab(key)}
-              className={cn(
-                "flex flex-col items-start rounded-surface border bg-surface px-5 py-4 text-left shadow-[var(--shadow-panel)] transition-[border-color,background-color,transform] active:scale-[0.98]",
-                active ? "border-brand/40 bg-brand-soft/15" : "border-line hover:border-line-strong",
-              )}
-            >
-              <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">
-                {urgent && <span aria-hidden className="size-1.5 animate-pulse rounded-pill bg-brand" />}
-                {label}
-              </span>
-              <span className={cn("mt-2 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums", urgent ? "text-brand" : "text-ink")}>
-                {lists[key].length}
-              </span>
+            <button key={key} type="button" aria-pressed={active} onClick={() => setTab(key)} className="group relative flex flex-col items-start bg-surface px-6 py-4 text-left">
+              <span aria-hidden className={cn("absolute inset-0 transition-colors", active ? "bg-neon/10 shadow-[inset_0_-2px_0_var(--color-neon-text)]" : "group-hover:bg-hover")} />
+              <span className={cn("relative text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums", urgent ? "text-warning" : "text-neon-text")}>{lists[key].length}</span>
+              <span className="relative mt-1.5 text-[13px] font-medium text-ink">{label}</span>
+              <span className="relative text-[12.5px] text-ink-muted">{key === "review" && !urgent ? "all caught up" : note}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-surface border border-line bg-surface p-3 shadow-[var(--shadow-panel)]">
-        <div className="relative w-full max-w-md">
-          <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by title or slug"
-            aria-label="Search questions"
-            className="h-10 w-full rounded-control border border-line bg-surface pl-9 pr-9 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle hover:border-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {query && (
-            <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-control text-ink-subtle transition-colors hover:bg-hover hover:text-ink">
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-        {companyNames.length > 0 && (
-          <Select aria-label="Company" size="sm" className="w-44 capitalize" value={selectedCompany} onValueChange={setCompany}>
-            <option value="all">Any company</option>
-            {companyNames.map((entry) => (
-              <option key={entry} value={entry}>
-                {companyName(entry)}
-              </option>
-            ))}
-          </Select>
-        )}
-        {tagNames.length > 0 && (
-          <Select aria-label="Tag" size="sm" className="w-44" value={tag} onValueChange={setTag}>
-            <option value="all">Any tag</option>
-            {tagNames.map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-          </Select>
-        )}
-        <Select aria-label="Difficulty" size="sm" className="w-40" value={difficulty} onValueChange={setDifficulty}>
-          <option value="all">Any difficulty</option>
-          <option value="easy">Easy</option>
-          <option value="medium">Medium</option>
-          <option value="hard">Hard</option>
-        </Select>
-        <p className="ml-auto shrink-0 font-mono text-[12px] text-ink-subtle" aria-live="polite">
-          {rows.length} shown
-        </p>
-      </div>
-
-      <div className="grid gap-3 xl:grid-cols-12">
-        <div className="min-w-0 rounded-surface border border-line bg-surface p-5 shadow-[var(--shadow-panel)] xl:col-span-9">
-          {open ? (
-            <>
-              <nav aria-label="Folder path" className="mb-4 flex flex-wrap items-center gap-1.5">
-                {[{ id: null, name: "Folders" }, ...(parentOfOpen ? [parentOfOpen] : [])].map((crumb) => (
-                  <span key={crumb.id ?? "root"} className="inline-flex items-center gap-1.5">
-                    <button type="button" onClick={() => openFolder(crumb.id)} className="inline-flex h-8 items-center rounded-control text-sm text-ink-muted transition-colors hover:text-ink">
-                      {crumb.name}
-                    </button>
-                    <CaretRight aria-hidden className="size-3.5 text-ink-subtle" />
-                  </span>
-                ))}
-                <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{open.name}</h2>
-                <span className="ml-1.5 font-mono text-[12px] tabular-nums text-ink-subtle">{open.deep.length}</span>
-              </nav>
-              {subFolders.length > 0 && (
-                <ul className="mb-6 grid gap-x-5 gap-y-6 sm:grid-cols-2 2xl:grid-cols-3" aria-label="Sub-categories">
-                  {subFolders.map((entry) => (
-                    <li key={entry.id}>
-                      <FolderCard name={entry.name} total={entry.deep.length} levels={entry.levels} onOpen={() => openFolder(entry.id)} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {open.rows.length === 0 && subFolders.length === 0 ? (
-                <div className="rounded-surface border border-dashed border-line-strong px-6 py-14 text-center text-sm text-ink-muted">
-                  {lists[tab].length === 0 ? empty : filtering ? "Nothing in this folder matches those filters." : "This folder is empty in this list."}
-                </div>
-              ) : (
-                LEVELS.map((level) => {
-                  const inLevel = questionPage.rows.filter((row) => row.difficulty === level);
-                  if (inLevel.length === 0) return null;
-                  return (
-                    <section key={level} aria-label={level} className="mb-5 last:mb-0">
-                      <h3 className="mb-1.5 flex items-center gap-2 px-1 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">
-                        <span aria-hidden className={cn("size-1.5 rounded-pill", level === "easy" ? "bg-success" : level === "medium" ? "bg-warning" : "bg-danger")} />
-                        {level}
-                        <span className="tabular-nums text-ink-muted">{open.rows.filter((row) => row.difficulty === level).length}</span>
-                      </h3>
-                      <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface">
-                        {inLevel.map((row) => (
-                          <li key={row.versionId}>
-                            <QuestionPeek row={row} languages={languages} className="group flex w-full items-center gap-4 px-5 py-3 transition-colors hover:bg-hover">
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[14.5px] font-medium text-ink">{row.title}</span>
-                                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  <span className="font-mono text-[11.5px] text-ink-subtle">{row.slug}</span>
-                                  <span className="text-[11.5px] text-ink-muted">by {row.authorName}</span>
-                                  {row.tags.slice(0, 4).map((entry) => (
-                                    <span key={entry} className="rounded-pill bg-hover px-2 py-px text-[11.5px] text-ink-muted">
-                                      {entry}
-                                    </span>
-                                  ))}
-                                  {row.tags.length > 4 && <span className="text-[11.5px] text-ink-subtle">+{row.tags.length - 4}</span>}
-                                </span>
-                              </span>
-                              <span className="hidden shrink-0 text-right text-[12.5px] text-ink-muted sm:block">
-                                {row.kind === "mcq" ? `MCQ, ${row.options} options` : `${row.sample} sample, ${row.hidden} hidden`}
-                              </span>
-                              {tab === "review" && row.forYou && <Badge tone="brand">For you</Badge>}
-                              {tab === "drafts" && <Badge>{row.inReview ? "In review" : "Draft"}</Badge>}
-                              {tab === "drafts" && row.kind === "coding" && row.sample + row.hidden === 0 && <Badge tone="warning">No tests</Badge>}
-                              <CaretRight aria-hidden className="size-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5" />
-                            </QuestionPeek>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  );
-                })
-              )}
-              <LocalPager meta={questionPage} onPage={(question) => setPageState({ ...current, question })} noun="questions" />
-            </>
-          ) : shown.length === 0 ? (
-            <div className="rounded-surface border border-dashed border-line-strong px-6 py-14 text-center text-sm text-ink-muted">
-              {lists[tab].length === 0 ? empty : needle ? `Nothing matches "${query.trim()}".` : "No question matches those filters."}
-            </div>
-          ) : (
-            <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-2 2xl:grid-cols-3" aria-label="Categories">
-              {folderPage.rows.map((entry) => (
+      <div className={cn(card, "grid overflow-hidden", hasAside && "lg:grid-cols-[17rem_minmax(0,1fr)]")}>
+        {/* Below lg the folders move into the filter bar, so the column only stays for what needs attention. */}
+        {hasAside && (
+        <aside className={cn("flex min-w-0 flex-col border-b border-line lg:border-b-0 lg:border-r", !hasAttention && "max-lg:hidden")}>
+          {hasFolders && (
+          <nav aria-label="Categories" className="p-3 max-lg:hidden">
+            <h2 className="px-3 pb-1.5 pt-1 text-[12px] font-medium text-ink-subtle">Categories</h2>
+            <ul className="relative max-h-[24rem] space-y-0.5 overflow-y-auto">
+              <li>
+                <FolderRow name="All questions" count={rows.length} active={!open} onOpen={() => openFolder(null)} />
+              </li>
+              {folders.map((entry) => (
                 <li key={entry.id}>
-                  <FolderCard name={entry.name} total={entry.deep.length} levels={entry.levels} onOpen={() => openFolder(entry.id || UNCATEGORISED)} />
+                  <FolderRow
+                    name={entry.name}
+                    count={within(rows, entry.ids).length}
+                    active={open?.id === entry.id}
+                    child={Boolean(entry.parentId)}
+                    onOpen={() => openFolder(entry.id || UNCATEGORISED)}
+                  />
                 </li>
               ))}
             </ul>
+          </nav>
           )}
-          {!open && shown.length > 0 && (
-            <LocalPager meta={folderPage} onPage={(folder) => setPageState({ ...current, folder })} noun="categories" />
-          )}
-        </div>
+          {hasAttention && <Attention items={attention} waiting={lists.review.length} languages={languages} onOpen={setTab} />}
+          <Mix rows={mixRows} languages={languages} />
+        </aside>
+        )}
 
-        <div className="space-y-3 xl:col-span-3">
-          <Mix label={open ? open.name : TABS.find((entry) => entry.key === tab)!.label} rows={open ? open.deep : lists[tab]} languages={languages} />
-          <Attention lists={lists} languages={languages} onOpen={setTab} />
-        </div>
+        <section aria-label={open ? open.name : "All questions"} className="flex min-h-[26rem] min-w-0 flex-col">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-6 py-3.5">
+            <div className="relative min-w-52 flex-1">
+              <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search title, slug or tag"
+                aria-label="Search questions"
+                className="h-9 w-full rounded-[8px] border border-line bg-canvas pl-9 pr-9 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-ink-subtle focus:ring-2 focus:ring-ink/15 [&::-webkit-search-cancel-button]:appearance-none"
+              />
+              {query && (
+                <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[6px] text-ink-subtle transition-colors hover:bg-hover hover:text-ink">
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+            {hasFolders && (
+              <Select aria-label="Category" size="sm" className="w-40 lg:hidden max-sm:w-auto max-sm:flex-1" value={open ? open.id || UNCATEGORISED : "all"} onValueChange={(value) => openFolder(value === "all" ? null : value)}>
+                <option value="all">All categories</option>
+                {folders.map((entry) => (
+                  <option key={entry.id} value={entry.id || UNCATEGORISED}>
+                    {`${entry.parentId ? "– " : ""}${entry.name} (${within(rows, entry.ids).length})`}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {companyNames.length > 0 && (
+              <Select aria-label="Company" size="sm" className="w-40 capitalize" value={selectedCompany} onValueChange={setCompany}>
+                <option value="all">Any company</option>
+                {companyNames.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {companyName(entry)}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {tagNames.length > 0 && (
+              <Select aria-label="Tag" size="sm" className="w-40" value={tag} onValueChange={setTag}>
+                <option value="all">Any tag</option>
+                {tagNames.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Select aria-label="Difficulty" size="sm" className="w-40 max-sm:w-auto max-sm:flex-1" value={difficulty} onValueChange={setDifficulty}>
+              <option value="all">Any difficulty</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </Select>
+          </div>
+
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-6 pb-2 pt-4">
+            <h2 className="flex flex-wrap items-baseline gap-1.5 text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              {parentOfOpen && (
+                <>
+                  <button type="button" onClick={() => openFolder(parentOfOpen.id)} className="font-medium text-ink-muted transition-colors hover:text-ink">
+                    {parentOfOpen.name}
+                  </button>
+                  <span aria-hidden className="font-normal text-ink-subtle">/</span>
+                </>
+              )}
+              {open ? open.name : "All questions"}
+            </h2>
+            <p className="text-[12.5px] tabular-nums text-ink-muted" aria-live="polite">
+              {filtering ? "Showing " : ""}
+              {plural(found.length, "question")}
+            </p>
+          </div>
+
+          {found.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+              <p className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">
+                {filtering ? "No match" : lists[tab].length === 0 ? current.heading : "Empty folder"}
+              </p>
+              <p className="mt-1.5 max-w-[44ch] text-[13px] text-ink-muted">
+                {filtering ? "No question here matches the search and filters." : lists[tab].length === 0 ? current.empty : "Nothing in this list is filed here."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div aria-hidden className={cn(ROW, "border-b border-line pb-2 text-[12px] font-medium text-ink-subtle")}>
+                <span>Question</span>
+                <span>Difficulty</span>
+                <span className="hidden text-right sm:block">Checks</span>
+              </div>
+              <ul className="divide-y divide-line">
+                {paged.rows.map((row) => (
+                  <li key={row.versionId}>
+                    <QuestionPeek row={row} languages={languages} className={cn(ROW, "w-full py-3 transition-colors hover:bg-hover")}>
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-[14px] font-medium text-ink">{row.title}</span>
+                          {tab === "review" && row.forYou && <Badge tone="brand">For you</Badge>}
+                          {tab === "drafts" && row.inReview && <Badge>In review</Badge>}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[12px] text-ink-subtle">
+                          {[row.slug, row.authorName !== "—" && `by ${row.authorName}`, !open && hasFolders && row.categoryName, row.tags.slice(0, 3).join(", ") + (row.tags.length > 3 ? ` +${row.tags.length - 3}` : "")].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[12.5px] capitalize text-ink-muted">
+                        <span aria-hidden className={cn("size-1.5 rounded-pill", DOT[row.difficulty])} />
+                        {row.difficulty}
+                      </span>
+                      <span className={cn("hidden text-right text-[12.5px] tabular-nums sm:block", row.kind === "coding" && row.sample + row.hidden === 0 ? "text-warning" : "text-ink-muted")}>
+                        {row.kind === "mcq" ? `MCQ, ${plural(row.options, "option")}` : row.sample + row.hidden === 0 ? "No tests" : `${row.sample} sample, ${row.hidden} hidden`}
+                      </span>
+                    </QuestionPeek>
+                  </li>
+                ))}
+              </ul>
+              {paged.pages > 1 && (
+                <div className="mt-auto border-t border-line px-6 py-3.5 [&>nav]:mt-0">
+                  <LocalPager meta={paged} onPage={(page) => setPageState({ key: resetKey, page })} noun="questions" />
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 }
 
-const RAMP = [
-  { key: "easy", fill: "bg-ink/25" },
-  { key: "medium", fill: "bg-ink/55" },
-  { key: "hard", fill: "bg-ink" },
-] as const;
+function FolderRow({ name, count, active, child = false, onOpen }: { name: string; count: number; active: boolean; child?: boolean; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? "true" : undefined}
+      onClick={onOpen}
+      className={cn(
+        "flex w-full items-center justify-between gap-3 rounded-[8px] border px-3 py-1.5 text-left text-[13.5px] transition-colors",
+        active ? "border-neon/40 bg-neon/10 font-medium text-ink" : "border-transparent text-ink-muted hover:bg-hover hover:text-ink",
+        child && "pl-7",
+      )}
+    >
+      <span className="truncate">{name}</span>
+      <span className={cn("text-[12px] tabular-nums", count === 0 ? "text-ink-subtle/60" : "text-ink-subtle")}>{count}</span>
+    </button>
+  );
+}
 
-/** The list you are looking at, by difficulty and by language. One neutral ramp, so the bars read by length and shade, not by hue. */
-function Mix({ label, rows, languages }: { label: string; rows: QuestionRow[]; languages: Language[] }) {
-  const counts = RAMP.map(({ key, fill }) => ({ key, fill, count: rows.filter((row) => row.difficulty === key).length }));
+/** The folder you are looking at, by difficulty and by language. Difficulty keeps the colours of the list's dots, each named beside it. */
+function Mix({ rows, languages }: { rows: QuestionRow[]; languages: Language[] }) {
+  const counts = LEVELS.map((key) => ({ key, fill: DOT[key], count: rows.filter((row) => row.difficulty === key).length }));
   const coding = rows.filter((row) => row.kind === "coding");
   const perLanguage = new Map<string, number>();
   for (const row of coding) for (const key of row.languages) perLanguage.set(key, (perLanguage.get(key) ?? 0) + 1);
   const top = [...perLanguage].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (rows.length === 0) return null;
   return (
-    <Tile label={`${label}, by difficulty`}>
-      {rows.length === 0 ? (
-        <p className="py-2 text-[13px] text-ink-muted">Nothing here yet.</p>
-      ) : (
-        <div className="space-y-5">
-          <div>
-            <div className="flex h-2.5 gap-[2px]" role="img" aria-label={counts.map(({ key, count }) => `${count} ${key}`).join(", ")}>
-              {counts.filter(({ count }) => count > 0).map(({ key, fill, count }) => (
-                <span key={key} className={cn("h-full rounded-chip", fill)} style={{ flex: `${count} 1 0`, minWidth: 4 }} />
-              ))}
-            </div>
-            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-ink-muted">
-              {counts.map(({ key, fill, count }) => (
-                <li key={key} className="flex items-center gap-1.5 capitalize">
-                  <span aria-hidden className={cn("size-2 rounded-chip", fill)} />
-                  {key}
-                  <span className="font-mono tabular-nums text-ink">{count}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {top.length > 0 && (
-            <div>
-              <p className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">Languages offered</p>
-              <ul className="space-y-1.5">
-                {top.map(([key, count]) => (
-                  <li key={key} className="grid grid-cols-[88px_minmax(0,1fr)_28px] items-center gap-3 text-[12.5px]">
-                    <span className="truncate text-ink-muted">{nameOf(languages, key)}</span>
-                    <span className="h-1.5 overflow-hidden rounded-pill bg-hover">
-                      <span className="block h-full rounded-pill bg-brand" style={{ width: `${(count / coding.length) * 100}%` }} />
-                    </span>
-                    <span className="text-right font-mono tabular-nums text-ink">{count}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+    <div className="mt-auto space-y-4 border-t border-line px-6 py-4 first:mt-0 first:border-t-0 max-lg:hidden">
+      <div>
+        <h2 className="mb-2 text-[12px] font-medium text-ink-subtle">Difficulty</h2>
+        <div className="flex h-2 gap-[2px]" role="img" aria-label={counts.map(({ key, count }) => `${count} ${key}`).join(", ")}>
+          {counts.filter(({ count }) => count > 0).map(({ key, fill, count }) => (
+            <span key={key} className={cn("h-full rounded-chip", fill)} style={{ flex: `${count} 1 0`, minWidth: 4 }} />
+          ))}
         </div>
-      )}
-    </Tile>
-  );
-}
-
-/** What is waiting on you, whatever list is open: reviews and drafts with no tests. */
-function Attention({ lists, languages, onOpen }: { lists: Lists; languages: Language[]; onOpen: (tab: ListKey) => void }) {
-  const forYou = lists.review.filter((row) => row.forYou);
-  const untested = lists.drafts.filter((row) => row.kind === "coding" && row.sample + row.hidden === 0);
-  const items = [
-    ...forYou.map((row) => ({ row, why: "Sent to you for review" })),
-    ...untested.map((row) => ({ row, why: "Draft with no tests yet" })),
-  ].slice(0, 5);
-  return (
-    <Tile label="Needs attention">
-      {items.length === 0 ? (
-        <p className="py-2 text-[13px] text-ink-muted">Nothing is waiting on you.</p>
-      ) : (
-        <ul className="-mx-2 space-y-0.5">
-          {items.map(({ row, why }) => (
-            <li key={`${row.versionId}-${why}`}>
-              <QuestionPeek row={row} languages={languages} className="flex w-full flex-col rounded-control px-2 py-2 transition-colors hover:bg-hover">
-                <span className="truncate text-[13.5px] font-medium text-ink">{row.title}</span>
-                <span className="text-[12px] text-warning">{why}</span>
-              </QuestionPeek>
+        <ul className="mt-2 flex flex-wrap justify-between gap-x-3 text-[12px] text-ink-muted">
+          {counts.map(({ key, fill, count }) => (
+            <li key={key} className="flex items-center gap-1.5 capitalize">
+              <span aria-hidden className={cn("size-2 rounded-chip", fill)} />
+              {key}
+              <span className="tabular-nums text-ink">{count}</span>
             </li>
           ))}
         </ul>
+      </div>
+      {top.length > 0 && (
+        <div>
+          <h2 className="mb-2 text-[12px] font-medium text-ink-subtle">Languages offered</h2>
+          <ul className="space-y-1.5">
+            {top.map(([key, count]) => (
+              <li key={key} className="grid grid-cols-[5.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-[12px]">
+                <span className="truncate text-ink-muted">{nameOf(languages, key)}</span>
+                <span className="h-1.5 overflow-hidden rounded-pill bg-hover">
+                  <span className="block h-full rounded-pill bg-neon-text" style={{ width: `${(count / coding.length) * 100}%` }} />
+                </span>
+                <span className="text-right tabular-nums text-ink">{count}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {(forYou.length > 0 || lists.review.length > 0) && (
-        <button type="button" onClick={() => onOpen("review")} className="mt-3 text-left text-[12.5px] text-ink-muted transition-colors hover:text-ink">
-          {lists.review.length} waiting for review in total
+    </div>
+  );
+}
+
+/** Reviews sent to you and drafts with no tests, whatever list is open. */
+function attentionItems(lists: Lists) {
+  const forYou = lists.review.filter((row) => row.forYou);
+  const untested = lists.drafts.filter((row) => row.kind === "coding" && row.sample + row.hidden === 0);
+  return [
+    ...forYou.map((row) => ({ row, why: "Sent to you for review" })),
+    ...untested.map((row) => ({ row, why: "Draft with no tests yet" })),
+  ].slice(0, 4);
+}
+
+function Attention({ items, waiting, languages, onOpen }: { items: ReturnType<typeof attentionItems>; waiting: number; languages: Language[]; onOpen: (tab: ListKey) => void }) {
+  return (
+    <div className="border-t border-line p-3 first:border-t-0">
+      <h2 className="px-3 pb-1.5 pt-1 text-[12px] font-medium text-ink-subtle">Needs attention</h2>
+      <ul className="space-y-0.5">
+        {items.map(({ row, why }) => (
+          <li key={`${row.versionId}-${why}`}>
+            <QuestionPeek row={row} languages={languages} className="flex w-full flex-col rounded-[8px] px-3 py-1.5 transition-colors hover:bg-hover">
+              <span className="w-full truncate text-[13px] font-medium text-ink">{row.title}</span>
+              <span className="text-[12px] text-warning">{why}</span>
+            </QuestionPeek>
+          </li>
+        ))}
+      </ul>
+      {waiting > 0 && (
+        <button type="button" onClick={() => onOpen("review")} className="px-3 pt-1.5 text-left text-[12.5px] text-ink-muted transition-colors hover:text-ink">
+          {waiting} waiting for review in total
         </button>
       )}
-    </Tile>
+    </div>
   );
 }

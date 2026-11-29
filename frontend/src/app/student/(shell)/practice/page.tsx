@@ -1,7 +1,8 @@
-import { ArrowRight, CodeBlock } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { card } from "@/app/admin/_dashboard/blocks";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/staff/page-header";
 import { Ring } from "@/components/student/ring";
 import type { PracticeProblem, PracticeProgress } from "@/lib/api-types";
@@ -31,27 +32,28 @@ export default async function PracticePage() {
         title="Practice"
         description="Coding and multiple-choice problems by topic. Run or submit code, or answer MCQs and read the explanations. Nothing here counts for exams."
         actions={
-          <Link href="/student/practice/arena" className="text-[13px] font-medium text-brand hover:underline">
-            Open practice arena
-          </Link>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/student/practice/arena">Practice arena</Link>
+          </Button>
         }
       />
-      <section className="mb-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex flex-wrap items-center gap-6 rounded-panel border border-line bg-surface p-6 shadow-[var(--shadow-panel)]">
-          <Ring value={solved} max={problems.length} size={112} stroke={11}>
-            <span className="font-mono text-[22px] font-semibold text-ink">{share}%</span>
+      <section aria-label="Your progress" className="mb-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className={cn(card, "flex flex-wrap items-center gap-6 px-6 py-5")}>
+          <Ring value={solved} max={problems.length} size={96} stroke={9}>
+            <span className="text-[19px] font-semibold tabular-nums text-ink">{share}%</span>
           </Ring>
           <div>
             <p className="text-[13px] text-ink-muted">Your progress</p>
-            <p className="mt-0.5 text-[26px] font-semibold tracking-[-0.02em] text-ink">
+            <p className="text-[2.1rem] font-semibold leading-tight tracking-[-0.03em] tabular-nums text-neon-text">
               {solved}
-              <span className="text-ink-subtle"> / {problems.length} solved</span>
+              <span className="text-[19px] text-ink-subtle"> of {problems.length} solved</span>
             </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-[12.5px]">
+            <div className="mt-1 flex flex-wrap gap-x-4 text-[12.5px] capitalize text-ink-muted">
               {(["easy", "medium", "hard"] as const).map((level) => {
                 const row = progress?.by_difficulty[level];
                 return (
-                  <span key={level} className={cn("rounded-pill px-3 py-1 font-medium capitalize", level === "easy" ? "bg-success-soft text-success" : level === "medium" ? "bg-warning-soft text-warning" : "bg-danger-soft text-danger")}>
+                  <span key={level}>
+                    <span aria-hidden className={cn("mr-1.5 inline-block size-2 rounded-pill", level === "easy" ? "bg-success" : level === "medium" ? "bg-warning" : "bg-danger")} />
                     {level} {row?.solved ?? 0}/{row?.available ?? 0}
                   </span>
                 );
@@ -59,21 +61,21 @@ export default async function PracticePage() {
             </div>
           </div>
         </div>
-        <div className="flex flex-col justify-between rounded-panel bg-gradient-to-br from-[#1b1640] via-[#5a210d] to-[#b84a0d] p-6 text-white shadow-[var(--shadow-panel)]">
+        <div className="flex flex-col justify-between gap-4 rounded-panel border border-neon/40 bg-neon/10 px-6 py-5">
           <div>
-            <p className="text-[13px] text-white/85">{next ? (next.attempted ? "Pick up where you left off" : "Start with") : "All caught up"}</p>
-            <p className="mt-1 line-clamp-2 text-[20px] font-semibold leading-snug">{next ? next.title : problems.length ? "You have solved every problem." : "No problems yet."}</p>
+            <p className="text-[12.5px] font-medium text-neon-text">{next ? (next.attempted ? "Pick up where you left off" : "Start with") : problems.length ? "All caught up" : "Nothing to solve yet"}</p>
+            <p className="mt-1 line-clamp-2 text-[19px] font-semibold leading-snug text-ink">{next ? next.title : problems.length ? "You have solved every problem." : "No problems yet."}</p>
           </div>
           {next && (
-            <Link href={`/student/practice/${next.question_id}`} className="mt-5 inline-flex h-11 w-fit items-center gap-2 rounded-pill bg-white px-6 text-[15px] font-semibold text-[#1b1640] shadow-lg transition-transform hover:-translate-y-0.5">
-              <CodeBlock className="size-4" />
-              Solve it
-              <ArrowRight className="size-4" />
-            </Link>
+            <Button asChild size="sm" className="w-fit">
+              <Link href={`/student/practice/${next.question_id}`}>Solve it</Link>
+            </Button>
           )}
         </div>
       </section>
-      <TopicGrid topics={topics} />
+      <div>
+        <TopicGrid topics={topics} />
+      </div>
     </div>
   );
 }

@@ -24,13 +24,5 @@ export default async function PlatformAnalyticsPage({ searchParams }: { searchPa
       </div>
     );
   }
-  return (
-    <div className="animate-enter space-y-6">
-      <PageHeader
-        title="Platform analytics"
-        description="Live health and load of every service, from Prometheus. Updates every ten seconds while this page is open."
-      />
-      <PlatformLive initial={snapshot} />
-    </div>
-  );
+  return <PlatformLive initial={snapshot} />;
 }

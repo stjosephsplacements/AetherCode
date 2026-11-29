@@ -17,7 +17,7 @@ service's `api/openapi.yaml` file.
 
 ## Identity (`/api/identity/v1/...`)
 
-Authentication, MFA, password management and single sign-on. Token endpoints
+Authentication, password management and single sign-on. Token endpoints
 (`/v1/auth/*`) are not exposed through the frontend API proxy; the frontend
 manages sessions server-side.
 
@@ -26,16 +26,11 @@ manages sessions server-side.
 | POST | `/v1/auth/register` | Register a pending-verification principal |
 | POST | `/v1/auth/verify-email` | Consume a one-time email-verification token |
 | POST | `/v1/auth/login` | Authenticate with email and password |
-| POST | `/v1/auth/mfa/verify-login` | Complete an MFA login challenge |
 | POST | `/v1/auth/refresh` | Rotate a refresh token |
 | POST | `/v1/auth/logout` | Revoke the refresh-token family |
 | POST | `/v1/auth/password-reset` | Create a password-reset delivery token |
 | POST | `/v1/auth/password-reset/complete` | Reset password and revoke active sessions |
 | POST | `/v1/auth/password` | Change password for the authenticated principal |
-| POST | `/v1/auth/mfa/totp` | Start TOTP enrollment |
-| POST | `/v1/auth/mfa/totp/{factor_id}/activate` | Activate a pending TOTP factor |
-| DELETE | `/v1/auth/mfa/totp/{factor_id}` | Disable a TOTP factor with current-factor proof |
-| POST | `/v1/auth/mfa/step-up` | Elevate session to MFA-verified |
 | POST | `/v1/auth/sso/start` | Begin a single sign-on flow (ADR-0042) |
 | POST | `/v1/auth/sso/callback` | Exchange provider's authorization code for a session |
 | GET | `/v1/principals/{id}` | Read the authenticated principal's own record |

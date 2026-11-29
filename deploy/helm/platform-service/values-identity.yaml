@@ -37,8 +37,6 @@ secretEnv:
   - name: IDENTITY_ACCESS_TOKEN_KEY_ID
   - name: IDENTITY_ACCESS_TOKEN_PRIVATE_KEY_BASE64
   - name: IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64
-  - name: IDENTITY_MFA_KEY_REFERENCE
-  - name: IDENTITY_MFA_MASTER_KEYS_JSON
   - name: IDENTITY_SSO_CLIENT_SECRET
     optional: true
   # Password-reset email through Microsoft Graph. The operator creates the Secret aethercode-mail with all four keys

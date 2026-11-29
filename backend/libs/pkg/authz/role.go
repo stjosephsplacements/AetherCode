@@ -1,5 +1,5 @@
 // Package authz holds the central authorization primitives: roles, capability
-// tokens, the authorization client and MFA step-up handling.
+// tokens and the authorization client.
 package authz
 
 // Role is a medallion-role assignment persisted by the user service.

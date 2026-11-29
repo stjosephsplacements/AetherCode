@@ -28,17 +28,7 @@ func (m *mockStore) RequestPasswordReset(context.Context, PasswordResetRequest) 
 func (m *mockStore) ResetPassword(context.Context, PasswordReset) error        { return nil }
 func (m *mockStore) ChangePassword(context.Context, PasswordChange) error      { return nil }
 func (m *mockStore) ValidateAccessToken(context.Context, string, string) error { return nil }
-func (m *mockStore) CreateMFAChallenge(context.Context, MFAChallenge) error    { return nil }
-func (m *mockStore) CompleteMFAChallenge(context.Context, MFAChallengeCompletion) (Session, error) {
-	return Session{}, nil
-}
-func (m *mockStore) BeginTOTP(context.Context, TOTPEnrollment) error                { return nil }
-func (m *mockStore) ActivateTOTP(context.Context, TOTPActivation) ([]string, error) { return nil, nil }
-func (m *mockStore) DisableTOTP(context.Context, TOTPDisable) error                 { return nil }
-func (m *mockStore) PerformMFAStepUp(context.Context, MFAStepUpCommand) (Session, error) {
-	return Session{}, nil
-}
-func (m *mockStore) Ping(context.Context) error { return nil }
+func (m *mockStore) Ping(context.Context) error                                { return nil }
 
 func (m *mockStore) GetPrincipal(ctx context.Context, id string) (*Principal, error) {
 	if m.getPrincipalFunc != nil {

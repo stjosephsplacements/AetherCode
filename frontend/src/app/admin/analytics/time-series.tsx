@@ -116,11 +116,12 @@ export function TimeSeries({
             />
             <YAxis
               domain={ceiling != null ? [0, ceiling] : [0, "auto"]}
-              tickFormatter={(value: number) => format(value)}
+              // Recharts wraps a tick at ordinary spaces; "66.8 MiB/s" stays on one line.
+              tickFormatter={(value: number) => format(value).replaceAll(" ", "\u00a0")}
               tick={{ fill: "var(--ink-subtle)", fontSize: 10.5 }}
               axisLine={false}
               tickLine={false}
-              width={52}
+              width={76}
             />
             <Tooltip
               {...tipStyle}
@@ -184,9 +185,9 @@ export function TimeSeries({
 /** Min, average, peak and latest of each series, for the expanded view and as a text alternative to the chart. */
 export function SeriesTable({ series, format }: { series: Series[]; format: (value: number) => string }) {
   return (
-    <div className="overflow-hidden rounded-surface border border-line">
+    <div className="overflow-x-auto rounded-[8px] border border-line">
       <table className="w-full text-[13.5px]">
-        <thead className="bg-surface-2 text-left text-[11px] uppercase tracking-[0.06em] text-ink-subtle">
+        <thead className="bg-hover/40 text-left text-[12px] text-ink-subtle">
           <tr>
             <th className="px-4 py-2 font-medium">Series</th>
             <th className="px-4 py-2 font-medium">Now</th>
@@ -204,10 +205,10 @@ export function SeriesTable({ series, format }: { series: Series[]; format: (val
                   <span aria-hidden className="mr-2 inline-block size-2 rounded-pill" style={{ background: colorOf(entry.name) }} />
                   {entry.name}
                 </td>
-                <td className="px-4 py-2 font-mono tabular-nums">{format(values.at(-1)!)}</td>
-                <td className="px-4 py-2 font-mono tabular-nums">{format(values.reduce((sum, v) => sum + v, 0) / values.length)}</td>
-                <td className="px-4 py-2 font-mono tabular-nums">{format(Math.max(...values))}</td>
-                <td className="px-4 py-2 font-mono tabular-nums">{format(Math.min(...values))}</td>
+                <td className="whitespace-nowrap px-4 py-2 tabular-nums">{format(values.at(-1)!)}</td>
+                <td className="whitespace-nowrap px-4 py-2 tabular-nums">{format(values.reduce((sum, v) => sum + v, 0) / values.length)}</td>
+                <td className="whitespace-nowrap px-4 py-2 tabular-nums">{format(Math.max(...values))}</td>
+                <td className="whitespace-nowrap px-4 py-2 tabular-nums">{format(Math.min(...values))}</td>
               </tr>
             );
           })}

@@ -1,17 +1,17 @@
-import { Briefcase, Warning } from "@phosphor-icons/react/ssr";
+import { Warning } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { card, plural } from "@/app/admin/_dashboard/blocks";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { EditDialog } from "@/components/staff/edit-dialog";
 import { Field, TextInput } from "@/components/staff/form";
-import { EmptyState, LoadError, PageHeader } from "@/components/staff/page-header";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { Pager } from "@/components/staff/pager";
-import { Badge } from "@/components/ui/card";
-import { lettermark } from "@/lib/lettermark";
 import { paginate } from "@/lib/paginate";
 import { listPlacement } from "@/lib/server/directory";
+import { listPlacementOfficers } from "@/lib/server/placement-officers";
 import { primaryPlacementOrganization } from "@/lib/server/placement-org";
 import { requireAdmin } from "@/lib/server/staff";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { AddDialog } from "../../../staff/departments/add-dialog";
 import {
@@ -29,10 +29,12 @@ export default async function AdminPlacementDepartmentsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await requireAdmin();
+  const staff = await requireAdmin();
   let data;
+  // The officers are extra detail on each card: without them the page still works.
+  let officers = null;
   try {
-    data = await listPlacement();
+    [data, officers] = await Promise.all([listPlacement(), listPlacementOfficers(staff.tenants).catch(() => null)]);
   } catch (error) {
     return (
       <div className="animate-enter">
@@ -47,160 +49,163 @@ export default async function AdminPlacementDepartmentsPage({
   const departments = organization?.departments ?? [];
   const paged = paginate(departments, (await searchParams).page);
 
+  const addDepartment = organization ? (
+    <AddDialog
+      label="Add department"
+      title="New placement department"
+      description="Available to every college as soon as it is created."
+      submitLabel="Create department"
+      action={createPlacementDepartment}
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Code" htmlFor="placement-code">
+          <TextInput id="placement-code" name="code" required placeholder="ELITE" />
+        </Field>
+        <Field label="Name" htmlFor="placement-name" className="sm:col-span-2">
+          <TextInput id="placement-name" name="name" required placeholder="ELITE track" />
+        </Field>
+      </div>
+    </AddDialog>
+  ) : null;
+
   return (
-    <div className="animate-enter space-y-6">
-      <PageHeader
-        title="Organisation and departments"
-        description="One placement organisation for the whole platform. Departments under it (ELITE, HOPE, PEP, …) are global — every college assigns students to the same tracks."
-        actions={
-          organization ? (
+    // Fills the work area edge to edge, like the Overview.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Organisation and departments</h1>
+          <p className="text-[13px] text-ink-muted">One organisation for the platform. Every college enrols students under its departments.</p>
+        </div>
+        {data.readable && addDepartment}
+      </header>
+
+      {!data.readable ? (
+        <section className={cn(card, "grid flex-1 place-items-center px-6 py-16 text-center text-[14px] text-ink-muted")}>Could not load placement organisations.</section>
+      ) : !organization ? (
+        <section aria-label="No organisation" className={cn(card, "grid flex-1 place-items-center px-6 py-16 text-center")}>
+          <div className="flex flex-col items-center">
+            <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">Create the organisation.</h2>
+            <p className="mb-6 mt-2 max-w-[46ch] text-[14px] text-ink-muted">There is only one. Once it exists, add departments such as ELITE or HOPE under it.</p>
             <AddDialog
-              label="Add department"
-              title="New placement department"
-              description="Available to every college as soon as it is created."
-              submitLabel="Create department"
-              action={createPlacementDepartment}
+              label="Create organisation"
+              title="Placement organisation"
+              description="There is only one. Every college will use its departments."
+              submitLabel="Create organisation"
+              action={createPlacementOrganization}
             >
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Code" htmlFor="placement-code">
-                  <TextInput id="placement-code" name="code" required placeholder="ELITE" />
+                <Field label="Code" htmlFor="organization-code">
+                  <TextInput id="organization-code" name="code" required placeholder="SJPTC" />
                 </Field>
-                <Field label="Name" htmlFor="placement-name" className="sm:col-span-2">
-                  <TextInput id="placement-name" name="name" required placeholder="ELITE track" />
+                <Field label="Legal name" htmlFor="organization-name" className="sm:col-span-2">
+                  <TextInput id="organization-name" name="legal_name" required placeholder="St. Joseph's Placements and Training Cell" />
                 </Field>
               </div>
             </AddDialog>
-          ) : undefined
-        }
-      />
-
-      {!data.readable ? (
-        <EmptyState>Could not load placement organisations.</EmptyState>
+          </div>
+        </section>
       ) : (
-        <>
-          {extras.length > 0 && (
-            <section className={cn(panel)}>
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control bg-warning/15 text-warning">
-                  <Warning className="size-4" weight="fill" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-ink">Extra organisations found</p>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink-muted">
-                    This console uses only {organization?.legal_name ?? "the first organisation"}. Delete the extras if they were created by mistake.
-                  </p>
-                  <ul className="mt-3 space-y-2">
-                    {extras.map((extra) => (
-                      <li key={extra.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-hover/40 px-3 py-2">
-                        <span className="min-w-0">
-                          <span className="block truncate text-[13.5px] font-medium text-ink">{extra.legal_name}</span>
-                          <span className="font-mono text-[11px] text-ink-subtle">{extra.code}</span>
-                        </span>
-                        <ConfirmDelete
-                          title={`Delete ${extra.legal_name}?`}
-                          description="Its placement departments go with it. Students already placed through it keep their records."
-                          confirmText={extra.code}
-                          onConfirm={async (reason) => {
-                            "use server";
-                            return deletePlacementOrganization(extra.id, reason);
-                          }}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+        <div className={cn("grid items-start gap-3", extras.length > 0 && "xl:grid-cols-[minmax(0,1fr)_22rem]")}>
+          <div className="flex min-w-0 flex-col gap-3">
+            <section aria-label="Organisation" className={cn(card, "flex flex-col gap-4 p-6 md:flex-row md:items-end md:justify-between")}>
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2.5 text-[13px] text-ink-muted">
+                  <span aria-hidden className={cn("size-2 rounded-full", organization.status === "active" ? "bg-success" : "bg-warning")} />
+                  <span className="capitalize">{organization.status}</span>
+                  <span aria-hidden>·</span>
+                  <span className="font-mono text-[12px]">{organization.code}</span>
+                  <span aria-hidden>·</span>
+                  <span>{plural(departments.length, "department")}</span>
+                </p>
+                <h2 className="mt-2 font-[family-name:var(--font-display-serif)] text-[2.2rem] font-normal leading-[1.1] tracking-[-0.015em] text-ink [overflow-wrap:anywhere] sm:text-[2.8rem]">
+                  {organization.legal_name}
+                </h2>
+              </div>
+              <div className="shrink-0 self-start md:self-auto">
+                <EditDialog
+                  title={`Edit ${organization.legal_name}`}
+                  fields={[{ name: "legal_name", label: "Legal name", value: organization.legal_name }]}
+                  onSave={async (changes) => {
+                    "use server";
+                    return updatePlacementOrganization(organization.id, changes);
+                  }}
+                />
               </div>
             </section>
-          )}
 
-          <section aria-label="Organisation" className={cn(panel)}>
-            {!organization ? (
-              <div className="space-y-4">
-                <div>
-                  <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">No organisation yet</h2>
-                  <p className="mt-1 max-w-[54ch] text-[13.5px] text-ink-muted">
-                    Create the single organisation for this deployment, then add departments.
-                  </p>
-                </div>
-                <AddDialog
-                  label="Create organisation"
-                  title="Placement organisation"
-                  description="There is only one. Every college will use its departments."
-                  submitLabel="Create organisation"
-                  action={createPlacementOrganization}
-                >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <Field label="Code" htmlFor="organization-code">
-                      <TextInput id="organization-code" name="code" required placeholder="SJPTC" />
-                    </Field>
-                    <Field label="Legal name" htmlFor="organization-name" className="sm:col-span-2">
-                      <TextInput id="organization-name" name="legal_name" required placeholder="St. Joseph's Placements and Training Cell" />
-                    </Field>
-                  </div>
-                </AddDialog>
+            <section aria-label="Departments" className={cn(card, "overflow-hidden")}>
+              <div className="px-6 py-5">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Departments</h2>
+                <p className="mt-1 text-[13px] text-ink-muted">Global tracks. Students from any college enrol under these.</p>
               </div>
-            ) : (
-              <div className="flex flex-wrap items-start gap-4">
-                <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[13px] font-semibold text-brand-soft-ink">
-                  {lettermark(organization.legal_name)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] text-ink-muted">Organisation</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                    <span className="truncate">{organization.legal_name}</span>
-                    <Badge tone={organization.status === "active" ? "success" : "neutral"}>{organization.status}</Badge>
-                  </p>
-                  <p className="mt-0.5 font-mono text-[12px] text-ink-subtle">
-                    {organization.code} · {departments.length} department{departments.length === 1 ? "" : "s"} · every college
-                  </p>
-                  <div className="mt-3">
-                    <EditDialog
-                      title={`Edit ${organization.legal_name}`}
-                      fields={[{ name: "legal_name", label: "Legal name", value: organization.legal_name }]}
-                      onSave={async (changes) => {
+              {departments.length === 0 ? (
+                <p className="border-t border-line px-6 py-8 text-center text-[13.5px] text-ink-muted">No departments yet. Add tracks such as ELITE, HOPE or PEP.</p>
+              ) : (
+                <ul className="divide-y divide-line border-t border-line">
+                  {paged.rows.map((department) => {
+                    const assigned = officers?.filter((officer) => officer.scope_id === department.id || officer.scope_kind === "platform") ?? null;
+                    return (
+                      <li key={department.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-4">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-[14.5px] font-semibold text-ink">{department.name}</h3>
+                          <p className="mt-0.5 font-mono text-[12px] text-ink-subtle">{department.code}</p>
+                        </div>
+                        {assigned && (
+                          <Link href="/admin/placement/officers" className={cn("text-[12.5px] hover:underline", assigned.length ? "text-ink-muted" : "text-warning")}>
+                            {assigned.length ? assigned.map((officer) => officer.name).join(", ") : "No officer"}
+                          </Link>
+                        )}
+                        <span className="flex items-center gap-2 text-[12.5px] capitalize text-ink-muted">
+                          <span aria-hidden className={cn("size-2 rounded-full", department.status === "active" ? "bg-success" : "bg-warning")} />
+                          {department.status}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {paged.pages > 1 && (
+                <div className="border-t border-line px-6 pb-4">
+                  <Pager meta={paged} noun="departments" />
+                </div>
+              )}
+            </section>
+          </div>
+
+          {extras.length > 0 && (
+            <section aria-label="Extra organisations" className={cn(card, "flex flex-col overflow-hidden")}>
+              <div className="bg-warning-soft px-5 py-4">
+                <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                  <Warning aria-hidden weight="fill" className="size-4 shrink-0 text-warning" />
+                  {plural(extras.length, "extra organisation")}
+                </h2>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-ink-muted">Only {organization.legal_name} is used here. Delete the others if they were created by mistake.</p>
+              </div>
+              {/* A long list scrolls in place, beside the organisation in use. */}
+              <ul className="max-h-96 divide-y divide-line overflow-y-auto border-t border-line xl:max-h-[calc(100dvh-15rem)]">
+                {extras.map((extra) => (
+                  <li key={extra.id} className="flex items-center gap-3 px-5 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-medium text-ink">{extra.legal_name}</span>
+                      <span className="mt-0.5 block truncate font-mono text-[11.5px] text-ink-subtle">
+                        {extra.code} · {plural(extra.departments.length, "department")}
+                      </span>
+                    </span>
+                    <ConfirmDelete
+                      title={`Delete ${extra.legal_name}?`}
+                      description="Its placement departments go with it. Students already placed through it keep their records."
+                      confirmText={extra.code}
+                      onConfirm={async (reason) => {
                         "use server";
-                        return updatePlacementOrganization(organization.id, changes);
+                        return deletePlacementOrganization(extra.id, reason);
                       }}
                     />
-                  </div>
-                </div>
-                <Briefcase className="size-4 shrink-0 text-brand" />
-              </div>
-            )}
-          </section>
-
-          <section aria-label="Departments">
-            <div className="mb-3">
-              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Departments</h2>
-              <p className="mt-0.5 text-[13px] text-ink-muted">Global tracks. Students from any college enrol under these.</p>
-            </div>
-            {!organization ? (
-              <EmptyState>Create the organisation first, then add tracks.</EmptyState>
-            ) : departments.length === 0 ? (
-              <EmptyState>
-                <p className="mb-2 text-[15px] font-medium text-ink">No departments yet</p>
-                Add tracks such as ELITE, HOPE or PEP. They apply across all colleges.
-              </EmptyState>
-            ) : (
-              <>
-                <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface shadow-[var(--shadow-panel)]">
-                  {paged.rows.map((department) => (
-                    <li key={department.id} className="flex items-center gap-3 px-4 py-3">
-                      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[12px] font-semibold text-brand-soft-ink">
-                        {lettermark(department.name)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-semibold text-ink">{department.name}</span>
-                        <span className="font-mono text-[11.5px] text-ink-subtle">{department.code}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Pager meta={paged} noun="departments" />
-              </>
-            )}
-          </section>
-        </>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

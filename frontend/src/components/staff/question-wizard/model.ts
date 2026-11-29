@@ -22,6 +22,21 @@ export type Details = {
   tags: string[];
 };
 
+export type PathStep = "details" | "content" | "check" | "publish";
+
+/**
+ * The one path a question takes, shown the same way while it is written and on its own page. The first two steps
+ * happen before the draft is saved; a multiple-choice question runs no code, so it has nothing to check.
+ */
+export function questionPath(mcq: boolean): { id: PathStep; label: string }[] {
+  return [
+    { id: "details", label: "Details" },
+    { id: "content", label: mcq ? "Options" : "Test cases" },
+    ...(mcq ? [] : [{ id: "check" as const, label: "Solutions and check" }]),
+    { id: "publish", label: "Publish" },
+  ];
+}
+
 export type TestDraft = { input: string; expected_output: string; sample: boolean; weight: number };
 /** `explanations` runs alongside `options`: one entry each, blank for none (ADR-0058). */
 export type Choices = { options: string[]; correct: number[]; multiple: boolean; explanations: string[] };

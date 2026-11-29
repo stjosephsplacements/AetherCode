@@ -132,7 +132,7 @@ export function LiveIndicator() {
   return (
     <span
       role="status"
-      className="inline-flex h-7 items-center gap-1.5 rounded-pill border border-line px-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-ink-muted"
+      className="inline-flex h-7 items-center gap-2 rounded-pill border border-line px-3 text-[12.5px] text-ink-muted"
     >
       <span
         aria-hidden

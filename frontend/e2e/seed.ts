@@ -1,5 +1,5 @@
 // Seeds a batch with one student and a published one-question exam through the gateway, as the
-// MFA-verified administrator. Shared by the browser specs.
+// administrator. Shared by the browser specs.
 import { adminSession, call, testTenantId } from "./support";
 
 export type Setup = { tenant: string; examId: string; examVersionId: string; questionVersionId: string; questionId: string; questionTitle: string; batchId: string; departmentId: string; roll: string; password: string; roll2: string; password2: string; title: string };
@@ -9,8 +9,10 @@ export async function setUp(run: string, opensInMs = 20_000): Promise<Setup> {
   const admin = await adminSession();
   const tenant = await testTenantId(admin);
   const department = (await call<{ items: { id: string }[] }>("GET", `/tenant/v1/tenants/${tenant}/departments`, undefined, admin)).items[0]!.id;
-  const organization = await call<{ id: string }>("POST", "/tenant/v1/placement-organizations", { code: `E2E${run}`, legal_name: `E2E ${run}` }, admin, 201);
-  const placement = await call<{ id: string }>("POST", `/tenant/v1/placement-organizations/${organization.id}/departments`, { code: "E2E", name: "E2E placement" }, admin, 201);
+  // A deployment has one placement organisation (ADR-0080): reuse it, create it only on a fresh platform.
+  const existing = (await call<{ items: { id: string }[] }>("GET", "/tenant/v1/placement-organizations", undefined, admin)).items[0];
+  const organization = existing ?? (await call<{ id: string }>("POST", "/tenant/v1/placement-organizations", { code: `E2E${run}`, legal_name: `E2E ${run}` }, admin, 201));
+  const placement = await call<{ id: string }>("POST", `/tenant/v1/placement-organizations/${organization.id}/departments`, { code: `E2E${run}`, name: `E2E placement ${run}` }, admin, 201);
   const batch = await call<{ id: string }>("POST", `/tenant/v1/tenants/${tenant}/batches`, { department_id: department, code: `E2E${run}`, name: `E2E-${run}`, academic_year: "2026-2027" }, admin, 201);
   await new Promise((resolve) => setTimeout(resolve, 5000)); // the batch reaches the user service
   const imported = await call<{ imported: { roll_number: string; password: string }[] }>("POST", `/user/v1/tenants/${tenant}/students/import`, {

@@ -6,11 +6,11 @@ import { useState, useTransition } from "react";
 import { FormMessage } from "@/components/staff/form";
 import { LanguageLabel } from "@/components/language-icon";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogFooter, DialogCancel } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { type CodeTemplates, saveTemplates } from "../actions";
 
-const area = "min-h-[140px] w-full resize-y rounded-control border border-line bg-surface p-3 font-mono text-xs leading-relaxed text-ink outline-none placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15";
+const area = "min-h-[140px] w-full resize-y rounded-[8px] border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-ink outline-none placeholder:text-ink-subtle focus:border-ink-subtle focus:ring-2 focus:ring-ink/15";
 
 /**
  * Function-only questions: per language, the stub the student starts from, and the code that wraps their
@@ -49,12 +49,12 @@ export function TemplatesEditor({ versionId, languages, initial }: { versionId: 
         </Button>
       </DialogTrigger>
       <DialogContent title="Function stubs" description="Students write only the function. Their code runs between the two wrapper parts, which they never see." className="w-[min(94vw,820px)]">
-        <div className="min-h-0 space-y-4 overflow-y-auto p-6">
+        <div className="relative min-h-0 space-y-4 overflow-y-auto p-6 pt-4">
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Language">
             {languages.map((key) => {
               const done = Boolean(templates[key]?.starter.trim());
               return (
-                <button key={key} role="tab" aria-selected={language === key} type="button" onClick={() => setLanguage(key)} className={cn("inline-flex items-center gap-2 rounded-pill px-3 py-1.5 text-[13px] font-medium transition-colors", language === key ? "bg-brand-soft text-brand-soft-ink" : "bg-hover text-ink-muted hover:text-ink")}>
+                <button key={key} role="tab" aria-selected={language === key} type="button" onClick={() => setLanguage(key)} className={cn("inline-flex items-center gap-2 rounded-[8px] border px-3 py-1.5 text-[13px] font-medium transition-colors", language === key ? "border-neon/40 bg-neon/10 text-ink" : "border-line bg-canvas text-ink-muted hover:text-ink")}>
                   <LanguageLabel language={key} />
                   {done && <span className="size-1.5 rounded-pill bg-success" aria-label="has a stub" />}
                 </button>
@@ -76,14 +76,15 @@ export function TemplatesEditor({ versionId, languages, initial }: { versionId: 
             </label>
           </div>
           <p className="text-[12.5px] text-ink-muted">Run, submit and the model check send the student&apos;s code as: before + their code + after. Leave both hidden parts empty for a language to keep it a whole-program question.</p>
-          <div className="flex items-center justify-between gap-3">
-            <FormMessage state={state} />
-            <Button onClick={save} disabled={pending} className="ml-auto">
-              {pending && <CircleNotch className="animate-spin" />}
-              Save stubs
-            </Button>
-          </div>
+          <FormMessage state={state} />
         </div>
+        <DialogFooter>
+          <DialogCancel>Close</DialogCancel>
+          <Button onClick={save} disabled={pending}>
+            {pending && <CircleNotch className="animate-spin" />}
+            Save stubs
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

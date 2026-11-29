@@ -4,7 +4,6 @@ package config
 import (
 	"crypto/ed25519"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -25,12 +24,9 @@ type Runtime struct {
 	RefreshTokenLifetime         time.Duration
 	EmailVerificationLifetime    time.Duration
 	PasswordResetLifetime        time.Duration
-	MFAChallengeLifetime         time.Duration
 	LockoutThreshold             int
 	LockoutDuration              time.Duration
 	DeliveryTokenKey             []byte
-	MFAMasterKeys                map[string][]byte
-	MFAKeyReference              string
 	RegisterRate                 int
 	RegisterBurst                int
 	LoginRate                    int
@@ -89,10 +85,6 @@ func Load(environment string) (Runtime, error) {
 	if err != nil {
 		return Runtime{}, err
 	}
-	mfaChallengeLifetime, err := duration("IDENTITY_MFA_CHALLENGE_LIFETIME", "5m", time.Minute, 15*time.Minute)
-	if err != nil {
-		return Runtime{}, err
-	}
 	threshold, err := positiveInt("IDENTITY_LOCKOUT_THRESHOLD", "5", 1, 20)
 	if err != nil {
 		return Runtime{}, err
@@ -104,17 +96,6 @@ func Load(environment string) (Runtime, error) {
 	deliveryTokenKey, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value("IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64", "")))
 	if err != nil || len(deliveryTokenKey) < 32 {
 		return Runtime{}, fmt.Errorf("IDENTITY_DELIVERY_TOKEN_HMAC_KEY_BASE64 must be standard base64 for at least 32 bytes")
-	}
-	mfaKeyReference := strings.TrimSpace(value("IDENTITY_MFA_KEY_REFERENCE", ""))
-	if mfaKeyReference == "" || len(mfaKeyReference) > 255 {
-		return Runtime{}, fmt.Errorf("IDENTITY_MFA_KEY_REFERENCE is required and must contain at most 255 characters")
-	}
-	mfaMasterKeys, err := parseMFAMasterKeys(value("IDENTITY_MFA_MASTER_KEYS_JSON", ""))
-	if err != nil {
-		return Runtime{}, err
-	}
-	if _, found := mfaMasterKeys[mfaKeyReference]; !found {
-		return Runtime{}, fmt.Errorf("IDENTITY_MFA_KEY_REFERENCE does not identify a configured MFA master key")
 	}
 	registerRate, err := positiveInt("IDENTITY_REGISTER_RATE", "5", 1, 100)
 	if err != nil {
@@ -131,7 +112,7 @@ func Load(environment string) (Runtime, error) {
 	// black out an entire campus's exam-morning login traffic. The defaults
 	// below are sized for roughly 500 students sharing one public IP, each
 	// attempting login up to 5 times within the busiest hour (mistyped
-	// passwords, MFA retries), doubled for headroom; password-reset defaults
+	// passwords), doubled for headroom; password-reset defaults
 	// assume the same population with a lower per-student attempt rate.
 	// Operators must size these to their own largest expected shared-IP
 	// population before go-live.
@@ -162,12 +143,9 @@ func Load(environment string) (Runtime, error) {
 		RefreshTokenLifetime:         refreshLifetime,
 		EmailVerificationLifetime:    verificationLifetime,
 		PasswordResetLifetime:        resetLifetime,
-		MFAChallengeLifetime:         mfaChallengeLifetime,
 		LockoutThreshold:             threshold,
 		LockoutDuration:              lockoutDuration,
 		DeliveryTokenKey:             append([]byte(nil), deliveryTokenKey...),
-		MFAMasterKeys:                mfaMasterKeys,
-		MFAKeyReference:              mfaKeyReference,
 		RegisterRate:                 registerRate,
 		RegisterBurst:                registerBurst,
 		LoginRate:                    loginRate,
@@ -231,26 +209,6 @@ func loadIntrospectionRuntime(environment string) (introspectionRuntime, error) 
 		runtime.trustedSPIFFEID = parsed.String()
 	}
 	return runtime, nil
-}
-
-func parseMFAMasterKeys(raw string) (map[string][]byte, error) {
-	var encoded map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &encoded); err != nil || len(encoded) == 0 {
-		return nil, fmt.Errorf("IDENTITY_MFA_MASTER_KEYS_JSON must be a non-empty JSON key-reference to base64-key map")
-	}
-	keys := make(map[string][]byte, len(encoded))
-	for reference, value := range encoded {
-		reference = strings.TrimSpace(reference)
-		if reference == "" || len(reference) > 255 {
-			return nil, fmt.Errorf("IDENTITY_MFA_MASTER_KEYS_JSON contains an invalid key reference")
-		}
-		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value))
-		if err != nil || len(key) != 32 {
-			return nil, fmt.Errorf("IDENTITY_MFA_MASTER_KEYS_JSON contains a key that is not standard base64 for 32 bytes")
-		}
-		keys[reference] = append([]byte(nil), key...)
-	}
-	return keys, nil
 }
 
 func duration(key, fallback string, minimum, maximum time.Duration) (time.Duration, error) {

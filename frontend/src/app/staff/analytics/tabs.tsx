@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export function AnalyticsTabs({ tab }: { tab: "overview" | "profiles" }) {
   return (
-    <nav className="mb-4 flex gap-2 border-b border-line pb-2 text-sm">
+    <nav aria-label="Analytics views" className="flex gap-1 rounded-[10px] border border-line bg-surface p-1 text-[13px]">
       {(
         [
           { id: "overview", href: "/staff/analytics", label: "Overview" },
@@ -13,9 +13,10 @@ export function AnalyticsTabs({ tab }: { tab: "overview" | "profiles" }) {
         <Link
           key={entry.id}
           href={entry.href}
+          aria-current={tab === entry.id ? "page" : undefined}
           className={cn(
-            "rounded-md px-3 py-1.5",
-            tab === entry.id ? "bg-brand/10 font-semibold text-brand" : "text-ink-muted hover:text-ink",
+            "rounded-[7px] px-3.5 py-1.5 font-medium transition-colors",
+            tab === entry.id ? "bg-neon/10 text-ink shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-neon)_40%,transparent)]" : "text-ink-muted hover:bg-hover hover:text-ink",
           )}
         >
           {entry.label}

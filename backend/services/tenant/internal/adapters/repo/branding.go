@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	apperrors "github.com/stjosephsplacements/AetherCode/libs/pkg/errors"
@@ -94,32 +95,55 @@ func (repository *Postgres) InsertBrandingLogo(contextValue context.Context, tra
 }
 
 func (repository *Postgres) ReorderBrandingLogos(contextValue context.Context, transaction pgx.Tx, tenantID *string, logoIDs []string) (app.BrandingView, error) {
-	existing, err := repository.listBrandingLogos(contextValue, transaction, tenantID)
-	if err != nil {
+	if err := placeBrandingLogos(contextValue, transaction, tenantID, logoIDs); err != nil {
 		return app.BrandingView{}, err
 	}
-	if len(existing) != len(logoIDs) {
-		return app.BrandingView{}, apperrors.New(apperrors.CodeInvalidArgument, "logo order must list every current logo once")
-	}
-	known := make(map[string]struct{}, len(existing))
-	for _, logo := range existing {
-		known[logo.ID] = struct{}{}
-	}
-	for _, id := range logoIDs {
-		if _, ok := known[id]; !ok {
-			return app.BrandingView{}, apperrors.New(apperrors.CodeInvalidArgument, "unknown logo in order")
-		}
-	}
-	for index, id := range logoIDs {
-		if _, err := transaction.Exec(contextValue, `
-			UPDATE tenant.branding_logos
-			SET position = $3
-			WHERE tenant_id IS NOT DISTINCT FROM $1::uuid AND id = $2::uuid
-		`, tenantID, id, int16(index)); err != nil {
-			return app.BrandingView{}, mapWriteError(err, "reorder branding logos")
-		}
-	}
 	return repository.GetBranding(contextValue, transaction, tenantID)
+}
+
+// placeBrandingLogos gives the listed logos positions 0, 1, 2 ... in order. The
+// (tenant, position) index is checked row by row, so positions cannot be swapped
+// by updating them: the rows are taken out and put back in one statement each,
+// inside the caller's transaction.
+func placeBrandingLogos(contextValue context.Context, transaction pgx.Tx, tenantID *string, logoIDs []string) error {
+	type row struct {
+		ID, ObjectKey, ContentType, AltText string
+		SHA256                              []byte
+		CreatedAt                           time.Time
+	}
+	rows, err := transaction.Query(contextValue, `
+		DELETE FROM tenant.branding_logos
+		WHERE tenant_id IS NOT DISTINCT FROM $1::uuid
+		RETURNING id::text, object_key, content_type, alt_text, sha256, created_at
+	`, tenantID)
+	if err != nil {
+		return mapWriteError(err, "reorder branding logos")
+	}
+	removed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		return mapWriteError(err, "reorder branding logos")
+	}
+	byID := make(map[string]row, len(removed))
+	for _, logo := range removed {
+		byID[logo.ID] = logo
+	}
+	if len(removed) != len(logoIDs) {
+		return apperrors.New(apperrors.CodeInvalidArgument, "logo order must list every current logo once")
+	}
+	for position, id := range logoIDs {
+		logo, ok := byID[id]
+		if !ok {
+			return apperrors.New(apperrors.CodeInvalidArgument, "logo order must list every current logo once")
+		}
+		delete(byID, id)
+		if _, err := transaction.Exec(contextValue, `
+			INSERT INTO tenant.branding_logos (id, tenant_id, object_key, sha256, content_type, position, alt_text, created_at)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
+		`, logo.ID, tenantID, logo.ObjectKey, logo.SHA256, logo.ContentType, int16(position), logo.AltText, logo.CreatedAt); err != nil {
+			return mapWriteError(err, "reorder branding logos")
+		}
+	}
+	return nil
 }
 
 func (repository *Postgres) DeleteBrandingLogo(contextValue context.Context, transaction pgx.Tx, tenantID *string, logoID string) (string, app.BrandingView, error) {
@@ -135,28 +159,17 @@ func (repository *Postgres) DeleteBrandingLogo(contextValue context.Context, tra
 	if err != nil {
 		return "", app.BrandingView{}, mapWriteError(err, "delete branding logo")
 	}
-	rows, err := transaction.Query(contextValue, `
-		SELECT id::text
-		FROM tenant.branding_logos
-		WHERE tenant_id IS NOT DISTINCT FROM $1::uuid
-		ORDER BY position
-	`, tenantID)
+	remaining, err := repository.listBrandingLogos(contextValue, transaction, tenantID)
 	if err != nil {
 		return objectKey, app.BrandingView{}, err
 	}
-	defer rows.Close()
-	position := int16(0)
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return objectKey, app.BrandingView{}, err
-		}
-		if _, err := transaction.Exec(contextValue, `
-			UPDATE tenant.branding_logos SET position = $3 WHERE tenant_id IS NOT DISTINCT FROM $1::uuid AND id = $2::uuid
-		`, tenantID, id, position); err != nil {
-			return objectKey, app.BrandingView{}, mapWriteError(err, "compact branding logo positions")
-		}
-		position++
+	ids := make([]string, len(remaining))
+	for index, logo := range remaining {
+		ids[index] = logo.ID
+	}
+	// Close the gap, so the next upload's position (the count) is free.
+	if err := placeBrandingLogos(contextValue, transaction, tenantID, ids); err != nil {
+		return objectKey, app.BrandingView{}, err
 	}
 	view, err := repository.GetBranding(contextValue, transaction, tenantID)
 	return objectKey, view, err

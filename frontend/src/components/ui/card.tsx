@@ -6,7 +6,7 @@ export function Panel({ className, glass = false, ...props }: ComponentProps<"di
   return (
     <div
       className={cn(
-        "rounded-surface border border-line shadow-[var(--shadow-panel)]",
+        "rounded-panel border border-line",
         glass ? "liquid-glass" : "bg-surface",
         className,
       )}

@@ -1,9 +1,9 @@
 # Identity service
 
 The identity service owns global authentication state in `aether_identity`:
-principals, Argon2id password hashes, encrypted TOTP factors, rotating refresh
+principals, Argon2id password hashes, rotating refresh
 token families, reset tokens, lockouts, and append-only authentication events.
-It never stores a plaintext password, reset token, recovery code, MFA secret,
+It never stores a plaintext password, reset token
 or SEB material.
 
 ## Database migrations
@@ -30,16 +30,15 @@ limited to this service's mTLS runtime role and service API.
 
 The HTTP API implements registration and email activation, password login
 (by email or, for provisioned accounts, username),
-MFA challenges, refresh-family rotation and replay detection, logout,
-password reset, and authenticated TOTP enrollment/activation/disable. Every
-access token is also checked against durable session state, so logout, reset,
-and MFA changes invalidate it before its short JWS lifetime ends.
+refresh-family rotation and replay detection, logout and password reset. Every
+access token is also checked against durable session state, so logout and reset
+invalidate it before its short JWS lifetime ends. There is no second factor
+(ADR-0096); the MFA tables from earlier migrations are unused.
 
 Sensitive bearers are never persisted in plaintext. Registration and reset
 delivery values are returned only to the immediate trusted delivery path; the
 HTTP response includes them solely when the explicitly development-only secret
-exposure setting is enabled. TOTP seeds and recovery codes are similarly
-one-time, no-store responses. The full public contract is in
+exposure setting is enabled. The full public contract is in
 [api/openapi.yaml](api/openapi.yaml).
 
 `GET` and `DELETE /v1/principals/{id}` act only on the caller's own
@@ -95,7 +94,7 @@ no direct DML privilege on any `authz` table.
 Apply the paired migrations through `make migrate SVC=identity DIR=up` after
 the platform database role bootstrap. Migration validation covers fresh apply
 and rollback on PostgreSQL 18. Run `go test ./services/identity/...` for
-authentication, token rotation, MFA, lockout, and HTTP boundary coverage.
+authentication, token rotation, lockout, and HTTP boundary coverage.
 
 ## Soft Delete Behavior
 
@@ -104,7 +103,6 @@ Principals and credentials support soft delete for account deactivation:
 - **Soft delete**: Archives authentication records while preserving audit history
 - **Hard delete**: no HTTP route; a platform operator removes principals in the database (ADR-0019)
 - **Refresh tokens**: Already use `revoked_at` (similar to soft delete)
-- **MFA enrollments**: Soft-deleted when principal archived
 
 Ref: [ADR-0013](../../docs/adr/0013-soft-delete-architecture.md)
 
@@ -151,7 +149,7 @@ students behind one or a handful of public IPs, so a tight per-IP budget
 would black out an entire campus's exam-morning login traffic behind a
 shared address. The defaults below assume roughly 500 students sharing one
 public IP, each attempting login up to 5 times within the busiest hour
-(mistyped passwords, MFA retries), doubled for headroom, with password-reset
+(mistyped passwords), doubled for headroom, with password-reset
 sized for the same population at a lower per-student rate. Operators must
 size these to their own largest expected shared-IP population before go-live
 — one IP does not mean one user.

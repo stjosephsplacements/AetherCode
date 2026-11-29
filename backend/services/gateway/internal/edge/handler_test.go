@@ -187,7 +187,7 @@ func TestHandlerOnlyAllowsExplicitIdentityPublicRoutes(t *testing.T) {
 		t.Fatalf("public route status = %d, verifier calls = %d", publicRecorder.Code, verifier.calls.Load())
 	}
 
-	protectedRequest := proxyRequest(http.MethodPost, "/api/identity/v1/auth/mfa/totp")
+	protectedRequest := proxyRequest(http.MethodPost, "/api/identity/v1/auth/change-password")
 	protectedRecorder := httptest.NewRecorder()
 	handler.ServeHTTP(protectedRecorder, protectedRequest)
 	if protectedRecorder.Code != http.StatusUnauthorized {

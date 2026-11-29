@@ -183,7 +183,7 @@ dispatcher variables are optional when `JUDGE_DISPATCHER_ENABLED=false`.
 |---|---|---|
 | `JUDGE_DISPATCHER_ENABLED` | `false` | Set to `true` to start the RabbitMQ consumer and dispatch worker. The server starts normally when false. |
 | `JUDGE_ENGINE` | `stub` | Evaluation engine: `stub` (deterministic accept, no external deps) or `aethercode` (requires the compatibility approval). |
-| `JUDGE_WORKER_CONCURRENCY` | `4` | Number of concurrent dispatch goroutines. Must be 1–32. |
+| `JUDGE_WORKER_CONCURRENCY` | `4` | Jobs one replica dispatches at once (also its RabbitMQ prefetch). Must be 1–32. The engine receives up to this many jobs per replica. |
 | `JUDGE_POLL_INTERVAL_MS` | `2000` | Milliseconds between engine verdict poll attempts. |
 | `JUDGE_MAX_POLL_ATTEMPTS` | `30` | Maximum poll attempts before a synthetic `internal_error` verdict is recorded (the engine never reported a terminal state — an engine/infrastructure failure, not evidence the candidate's code timed out). |
 | `AETHERCODE_ENGINE_URL` | *(required when `JUDGE_ENGINE=aethercode` and the dispatcher is enabled)* | Base URL of the AetherCode Execution Engine, e.g. `http://host.docker.internal:5100`. |

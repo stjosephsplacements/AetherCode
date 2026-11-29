@@ -8,6 +8,32 @@ export type BrandingConfig = { default: CollegeBrand; tenants: Record<string, Co
 const HEX = /^#[0-9a-f]{6}$/i;
 const LOGO = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g|webp|svg)$/i;
 
+export const MAX_LOGOS = 5;
+export const MAX_LOGO_BYTES = 1 << 20;
+
+/** Mid-tones that pass usableAccent, offered beside the free field. */
+export const ACCENT_PRESETS = [
+  { label: "Blue", value: "#2563eb" },
+  { label: "Teal", value: "#0f7f74" },
+  { label: "Green", value: "#2f7d3b" },
+  { label: "Amber", value: "#a8620b" },
+  { label: "Crimson", value: "#c0293f" },
+  { label: "Violet", value: "#7c4ddb" },
+] as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The gateway path of the platform's settings (an empty scope) or a college's; null for anything else. */
+export function brandingPath(scope: string): string | null {
+  if (scope === "") return "/tenant/v1/branding/platform";
+  return UUID.test(scope) ? `/tenant/v1/tenants/${scope.toLowerCase()}/branding` : null;
+}
+
+/** Where a browser loads an uploaded logo from; it works before sign-in. */
+export function logoURL(logoID: string): string {
+  return `/branding/logo?id=${encodeURIComponent(logoID)}`;
+}
+
 /** WCAG relative luminance of a "#rrggbb" colour. */
 export function luminance(hex: string): number {
   const channel = (offset: number) => {
@@ -88,17 +114,22 @@ export function pickBrand(config: BrandingConfig, tenantId: string | null): Coll
   return { ...config.default, ...(tenantId ? config.tenants[tenantId.toLowerCase()] : undefined) };
 }
 
-/** CSS variables that recolour the accent in both themes. */
+/**
+ * CSS variables that recolour the accent in both themes. Both names are set:
+ * Tailwind's --color-brand* are resolved where the theme is declared, so
+ * overriding --brand alone leaves every utility class in the old accent.
+ */
 export function accentStyle(color: string): Record<string, string> {
   // Dark text on a light accent, white text otherwise: whichever contrasts more.
   const value = luminance(color);
   const onWhite = 1.05 / (value + 0.05);
   const onDark = (value + 0.05) / (luminance("#1f1e1d") + 0.05);
-  return {
-    "--brand": color,
-    "--brand-hover": `color-mix(in srgb, ${color} 85%, black)`,
-    "--brand-ink": onWhite >= onDark ? "#fdfdfb" : "#1f1e1d",
-    "--brand-soft": `color-mix(in srgb, ${color} 14%, var(--surface))`,
-    "--brand-soft-ink": `color-mix(in srgb, ${color} 70%, var(--ink))`,
+  const accent = {
+    brand: color,
+    "brand-hover": `color-mix(in srgb, ${color} 85%, black)`,
+    "brand-ink": onWhite >= onDark ? "#fdfdfb" : "#1f1e1d",
+    "brand-soft": `color-mix(in srgb, ${color} 14%, var(--surface))`,
+    "brand-soft-ink": `color-mix(in srgb, ${color} 70%, var(--ink))`,
   };
+  return Object.fromEntries(Object.entries(accent).flatMap(([name, shade]) => [[`--${name}`, shade], [`--color-${name}`, shade]]));
 }

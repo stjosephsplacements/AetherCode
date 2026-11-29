@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMPORT_TEMPLATE, formatPhone, importText, initials, parseImport, relativeTime } from "./format";
-
-describe("initials", () => {
-  it("uses first and last word, or the roll when unnamed", () => {
-    expect(initials("Asha Raman", "21CS001")).toBe("AR");
-    expect(initials("Asha Kumari Raman", "x")).toBe("AR");
-    expect(initials("Asha", "x")).toBe("AS");
-    expect(initials("", "21cs001")).toBe("21");
-  });
-});
+import { IMPORT_TEMPLATE, formatPhone, importText, parseImport, relativeTime } from "./format";
 
 describe("formatPhone", () => {
   it("groups an Indian mobile number and leaves others alone", () => {

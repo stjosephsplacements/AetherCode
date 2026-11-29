@@ -95,6 +95,6 @@ The admin sidebar ends with a **College workspace** switcher: pick a college and
 sees are listed for it (links open the college through `/admin/open`). With no college chosen the section links to `colleges`.
 
 ## Signing in and recovery
-- Every role signs in at `/login`. Staff accounts can enrol an authenticator (TOTP); sensitive actions ask again (step-up).
+- Every role signs in at `/login` with a password, or campus single sign-on where configured (ADR-0096).
 - Students receive an initial password from staff import and must change it on first sign-in.
 - Forgotten passwords: when Microsoft 365 mail is configured and the frontend has `PASSWORD_RESET_EMAIL=on` (identity service README, "Password-reset email"), a user whose account has an email address resets their own password from the sign-in page through an emailed one-time link. Otherwise staff reset them (`MANAGE_MEMBERS`), and the operator can deliver an administrator's reset token out of band (see SELF-HOSTING.md). Students sign in by roll number and normally have no email on file, so their reset stays staff-assisted.

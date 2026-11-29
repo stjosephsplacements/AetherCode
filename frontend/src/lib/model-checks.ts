@@ -35,3 +35,24 @@ export function firstProblem(check: ModelCheck): string | null {
 }
 
 export const verdictLabel = (verdict: string) => (verdict === "accepted" ? "passes" : verdict.replaceAll("_", " "));
+
+/** Where a model solution is kept in the browser, shared by the wizard and the checker. */
+export const solutionKey = (versionId: string, language: string) => `aether.model-solution.${versionId}.${language}`;
+
+/** A comment to start from; the line comment of the mode, nothing more. */
+export const solutionStarter = (editor: string) => `${editor === "python" ? "#" : "//"} Write a correct solution. It runs on every test, hidden ones included.\n`;
+
+/** Whether the author has written something of their own for this language. */
+export const isWritten = (source: string | null | undefined, editor: string): boolean => Boolean(source?.trim()) && source!.trim() !== solutionStarter(editor).trim();
+
+export type LanguageStatus = "none" | "running" | "passed" | "failed" | "stale" | "unrunnable";
+
+/** Where one language's latest check stands against the tests as they are now. */
+export function languageStatus(checks: ModelCheck[], language: string): LanguageStatus {
+  const latest = newestFirst(checks).find((check) => check.language === language);
+  if (!latest) return "none";
+  if (latest.lifecycle_state === "queued") return "running";
+  if (latest.lifecycle_state === "failed") return "unrunnable";
+  if (latest.current !== true) return "stale";
+  return latest.verdict === "accepted" ? "passed" : "failed";
+}

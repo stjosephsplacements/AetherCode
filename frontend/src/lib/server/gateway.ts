@@ -47,15 +47,24 @@ export async function gateway<T>(path: string, options: Options = {}): Promise<T
 
   // The platform answers 503 with Retry-After while permissions or
   // projections settle (for a few seconds after a change); retry like smoke.py.
+  // A signed-in caller over its request budget (429, nothing was processed)
+  // waits the same way, so a busy page loads late instead of failing.
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(`${gatewayURL()}/api${path}`, {
       method,
       headers: requestHeaders,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
+      // While a page renders, React answers an identical fetch with the first response, so a retry would get the
+      // same refusal back. A request carrying a signal is always sent.
+      signal: attempt > 0 ? new AbortController().signal : undefined,
     });
-    if (response.status === 503 && attempt < 3) {
-      const wait = Math.min(Number(response.headers.get("Retry-After")) || 1, 5);
+    // The budget refills every second, so a page that asks for a lot waits a little longer for it.
+    const patience = response.status === 429 && !options.anonymous ? 15 : response.status === 503 ? 3 : 0;
+    if (attempt < patience) {
+      // Spread over-budget retries out, or a page's waiting requests all return at once and the same ones lose again.
+      const spread = response.status === 429 ? Math.random() * (1 + attempt / 4) : 0;
+      const wait = Math.min(Number(response.headers.get("Retry-After")) || 1, 5) + spread;
       await new Promise((resolve) => setTimeout(resolve, wait * 1000));
       continue;
     }

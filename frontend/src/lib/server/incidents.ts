@@ -34,6 +34,8 @@ export type IncidentBoard = {
   snapshot: Snapshot;
   queues: CollegeQueue[];
   liveExams: LiveExam[];
+  /** Every college's exams, as loaded for the live ones. */
+  exams: CollegeExam[];
 };
 
 const WAIT_WARN_SECONDS = 120;
@@ -44,8 +46,10 @@ const MAX_LIVE_EXAMS = 24;
 export async function loadIncidents(staff: StaffContext): Promise<IncidentBoard> {
   const colleges = staff.tenants.map((tenant) => ({ id: tenant.id, name: tenant.display_name }));
   const now = Date.now();
+  // The gateway answers health for a college, so with none there is nobody to ask.
+  const healthTenant = staff.tenantId ?? colleges[0]?.id;
   const [health, snapshot, queues, exams] = await Promise.all([
-    (staff.tenantId ?? colleges[0]?.id) ? serviceHealth(staff.tenantId ?? colleges[0]!.id).catch(() => null) : null,
+    healthTenant ? serviceHealth(healthTenant).catch(() => null) : null,
     loadSnapshot("1h"),
     inColleges(colleges, (id) => gateway<GradingQueue>(`/submission/v1/tenants/${id}/grading-queue`)),
     listAllExams(staff.tenants),
@@ -82,7 +86,7 @@ export async function loadIncidents(staff: StaffContext): Promise<IncidentBoard>
   ).filter((exam): exam is LiveExam => exam !== null);
 
   const incidents: Incident[] = [];
-  if (!health) incidents.push({ severity: "critical", title: "Service health unavailable", detail: "The gateway did not answer the health check.", href: "/admin/status" });
+  if (healthTenant && !health) incidents.push({ severity: "critical", title: "Service health unavailable", detail: "The gateway did not answer the health check.", href: "/admin/status" });
   for (const service of health?.services ?? []) {
     if (!service.ready) incidents.push({ severity: "critical", title: `${service.name} is not ready`, detail: service.description ?? "The gateway cannot reach it.", href: "/admin/status" });
   }
@@ -125,5 +129,6 @@ export async function loadIncidents(staff: StaffContext): Promise<IncidentBoard>
     snapshot,
     queues: queues.map(({ college, value }) => ({ collegeId: college.id, collegeName: college.name, queue: value })),
     liveExams,
+    exams,
   };
 }

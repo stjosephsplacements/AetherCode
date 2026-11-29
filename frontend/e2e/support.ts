@@ -1,55 +1,12 @@
-// Shared by the browser specs: the platform administrator's credentials, authenticator codes and
-// an MFA-verified API session. Elevated writes (accounts, roles, grants) need MFA in the last
-// 15 minutes, so the administrator holds a TOTP factor; its secret is the third word of E2E_ADMIN_FILE.
+// Shared by the browser specs: the platform administrator's credentials, API calls and page helpers.
 import { expect, type Page } from "@playwright/test";
-import { createHmac } from "node:crypto";
-import { adminEmail, adminPassword, adminTotpSecret } from "./admin-credentials";
+import { adminEmail, adminPassword } from "./admin-credentials";
 
 // Keep test credentials on the local platform; never let an environment
 // override redirect authentication requests to an external gateway.
 export const GATEWAY = "http://127.0.0.1:8380/api";
 
-export { adminEmail, adminPassword, adminTotpSecret };
-
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-function base32Decode(text: string): Buffer {
-  let bits = 0;
-  let value = 0;
-  const out: number[] = [];
-  for (const char of text.replace(/=+$/, "").toUpperCase()) {
-    value = (value << 5) | BASE32.indexOf(char);
-    bits += 5;
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(out);
-}
-
-/** RFC 6238 code (SHA-1, 6 digits, 30 s) for a given 30-second step. */
-export function totpAt(secret: string, step: number): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(step));
-  const digest = createHmac("sha1", base32Decode(secret)).update(counter).digest();
-  const offset = digest[digest.length - 1]! & 15;
-  const code = (digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return code.toString().padStart(6, "0");
-}
-
-const usedSteps = new Map<string, number>();
-
-/** A code that was not used before: Identity rejects a replayed code, so wait for the next window. */
-export async function freshTotp(secret: string): Promise<string> {
-  let step = Math.floor(Date.now() / 30_000);
-  if ((usedSteps.get(secret) ?? 0) >= step) {
-    await new Promise((resolve) => setTimeout(resolve, (step + 1) * 30_000 - Date.now() + 500));
-    step = Math.floor(Date.now() / 30_000);
-  }
-  usedSteps.set(secret, step);
-  return totpAt(secret, step);
-}
+export { adminEmail, adminPassword };
 
 export async function call<T>(method: string, path: string, body?: unknown, token?: string, expectStatus = 200): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -62,7 +19,8 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.status === 503 && attempt < 5) {
+    // 503: projections settling. 429: the seed spent the caller's request budget; nothing was processed.
+    if ((response.status === 503 || response.status === 429) && attempt < 15) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       continue;
     }
@@ -72,18 +30,10 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
   }
 }
 
-type Pair = { access_token: string; mfa_required?: boolean; mfa_challenge_token?: string };
-
-/** The administrator's access token, signed in through the MFA challenge and stepped up. */
+/** The administrator's access token. */
 export async function adminSession(): Promise<string> {
-  let pair = await call<Pair>("POST", "/identity/v1/auth/login", { identifier: adminEmail, password: adminPassword });
-  if (pair.mfa_required) {
-    if (!adminTotpSecret) throw new Error("the administrator needs MFA; add the TOTP secret as the third word of E2E_ADMIN_FILE");
-    pair = await call<Pair>("POST", "/identity/v1/auth/mfa/verify-login", { mfa_challenge_token: pair.mfa_challenge_token, code: await freshTotp(adminTotpSecret) });
-  }
-  if (!adminTotpSecret) return pair.access_token;
-  const stepped = await call<Pair>("POST", "/identity/v1/auth/mfa/step-up", { code: await freshTotp(adminTotpSecret) }, pair.access_token);
-  return stepped.access_token;
+  const pair = await call<{ access_token: string }>("POST", "/identity/v1/auth/login", { identifier: adminEmail, password: adminPassword });
+  return pair.access_token;
 }
 
 /** The "Get started" checklist opens over a college that is still being set up; close it if it shows. */
@@ -102,7 +52,8 @@ export async function pickDateTime(page: Page, id: string, value: string): Promi
   if (minute! % 5 !== 0) {
     throw new Error(`pickDateTime only supports five-minute steps; got ${value}`);
   }
-  await page.locator(`#${id}`).click();
+  // While the page is still streaming in, a hidden copy of the field can be in the document.
+  await page.locator(`#${id}`).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog").last();
   const dayButton = dialog.getByRole("button", { name: day!, exact: true });
   if (!(await dayButton.isVisible())) await dialog.getByRole("button", { name: "Next month" }).click();

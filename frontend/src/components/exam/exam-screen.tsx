@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AlertDialog, Checkbox, Tabs } from "radix-ui";
+import { DialogFooter } from "@/components/ui/dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Markdown } from "@/components/markdown";
@@ -636,20 +637,22 @@ function ResetCode({ disabled, onReset }: { disabled: boolean; onReset: () => vo
         <ArrowCounterClockwise className="size-4" />
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 animate-fade bg-[rgb(20_20_19/0.45)]" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-[380px] -translate-x-1/2 -translate-y-1/2 animate-enter rounded-surface border border-line bg-surface p-6 shadow-[var(--shadow-overlay)]">
-          <AlertDialog.Title className="display text-[1.4rem] text-ink">Clear your code?</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm leading-relaxed text-ink-muted">
+        <AlertDialog.Overlay className="dialog-scrim fixed inset-0 z-50 animate-fade" />
+        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 -translate-y-1/2 animate-enter overflow-hidden rounded-[12px] border border-line-strong bg-surface shadow-[var(--shadow-overlay)]">
+          <div className="px-6 pt-5">
+          <AlertDialog.Title className="text-[16px] font-semibold leading-6 tracking-[-0.01em] text-ink">Clear your code?</AlertDialog.Title>
+          <AlertDialog.Description className="mt-1 text-[13px] leading-5 text-ink-muted">
             The editor for this question is emptied. Code you already submitted keeps its score.
           </AlertDialog.Description>
-          <div className="mt-6 flex justify-end gap-2">
+          </div>
+          <DialogFooter className="mt-5">
             <AlertDialog.Cancel asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="secondary">Cancel</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
               <Button onClick={onReset}>Clear code</Button>
             </AlertDialog.Action>
-          </div>
+          </DialogFooter>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

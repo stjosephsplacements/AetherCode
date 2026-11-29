@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp } from "./seed";
-import { adminEmail, adminPassword, adminTotpSecret, dismissOnboarding, freshTotp } from "./support";
+import { adminEmail, adminPassword, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 
@@ -65,8 +65,6 @@ test("results CSV contains the graded student's roll number and score", async ({
   await teacher.getByLabel("Roll number or username").fill(adminEmail);
   await teacher.locator("#password").fill(adminPassword);
   await teacher.getByRole("button", { name: /sign in/i }).click();
-  await teacher.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await teacher.getByRole("button", { name: /verify and sign in/i }).click();
   await teacher.waitForURL("**/admin");
   await teacher.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
   await dismissOnboarding(teacher);

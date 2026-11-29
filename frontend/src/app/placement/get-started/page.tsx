@@ -55,13 +55,10 @@ export default async function PlacementGetStarted() {
 
   return (
     <div className="mx-auto max-w-2xl animate-enter">
-      <div className="mb-10 overflow-hidden rounded-panel" style={{ background: "var(--poster-sky)" }}>
-        <div className="px-7 py-8" style={{ background: "var(--horizon)" }}>
-          <p className="font-[family-name:var(--font-eyebrow)] text-[10px] uppercase tracking-[0.18em] text-white/60">Placement console</p>
-          <h1 className="mt-2 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-white">Hey {firstName}</h1>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-white/70">{tracks}</p>
-        </div>
-      </div>
+      <header className="mb-8">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Hey {firstName}</h1>
+        <p className="text-[13px] text-ink-muted">{tracks}</p>
+      </header>
 
       <ol className="relative space-y-0">
         {STEPS.map((step, i) => {
