@@ -119,7 +119,7 @@ busiest hour of an exam, with headroom).
 | Variable | Default | Description |
 |---|---|---|
 | `JUDGE_SUBMIT_BURST` | 2000 | Token-bucket burst capacity (tenant-wide, per replica), up to 100000. |
-| `JUDGE_SUBMIT_RATE` | 20000 | Refill rate, requests per hour (tenant-wide, per replica), up to 2000000. A rejected submission is retried only after its 30 s lease, so size this above the largest sitting: 10000 candidates need about 200000. |
+| `JUDGE_SUBMIT_RATE` | 20000 | Refill rate, requests per hour (tenant-wide, per replica), up to 2000000. A rejected submission is retried only after Submission's dispatch lease (15 s, doubling per attempt), so size this above the largest sitting: 10000 candidates need about 200000. |
 
 ## Test-case fan-out configuration
 

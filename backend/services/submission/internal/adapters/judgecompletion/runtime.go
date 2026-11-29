@@ -78,7 +78,7 @@ func LoadRuntime(environment string) (Runtime, error) {
 	if runtime.BatchSize, err = uint32Value("JUDGE_COMPLETION_BATCH_SIZE", 100, 1, 100); err != nil {
 		return Runtime{}, err
 	}
-	if runtime.LeaseSeconds, err = uint32Value("JUDGE_COMPLETION_LEASE_SECONDS", 5, 5, 300); err != nil {
+	if runtime.LeaseSeconds, err = uint32Value("JUDGE_COMPLETION_LEASE_SECONDS", 15, 5, 300); err != nil {
 		return Runtime{}, err
 	}
 	if runtime.PollInterval, err = durationValue("JUDGE_COMPLETION_POLL_INTERVAL", 50*time.Millisecond, 20*time.Millisecond, time.Minute); err != nil {

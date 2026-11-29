@@ -56,6 +56,8 @@ func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// A long batch against a slow Judge is still progress: readiness follows the claim and each hand-off.
+	worker.progressed()
 	var failed atomic.Bool
 	var running sync.WaitGroup
 	slots := make(chan struct{}, max(1, worker.runtime.Concurrency))
@@ -68,14 +70,20 @@ func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 			if err := worker.dispatch(contextValue, claim); err != nil {
 				failed.Store(true)
 				worker.logger.Error("Judge dispatch will retry", "kind", claim.Kind.String(), "id", claim.ID, "error", err)
+				return
 			}
+			worker.progressed()
 		}()
 	}
 	running.Wait()
-	worker.mu.Lock()
-	worker.lastGood = time.Now().UTC()
-	worker.mu.Unlock()
+	worker.progressed()
 	return len(claims) >= int(worker.runtime.BatchSize) && !failed.Load(), nil
+}
+
+func (worker *Worker) progressed() {
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	worker.lastGood = time.Now().UTC()
 }
 
 func (worker *Worker) dispatch(contextValue context.Context, claim Claim) error {

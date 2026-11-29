@@ -252,7 +252,7 @@ When `JUDGE_COMPLETION_ENABLED=true` (mandatory in staging and production):
   recorded is followed at once) and record 16 at a time
   (`JUDGE_COMPLETION_CONCURRENCY`, 1-64). A completion that cannot be recorded
   is offered again after its lease (`JUDGE_COMPLETION_LEASE_SECONDS`, default
-  5) and does not hold back the others. The worker is not
+  15) and does not hold back the others. The worker is not
   ready until it has completed a recent pull/persist/ACK cycle.
 
 When `JUDGE_DISPATCH_ENABLED=true` (mandatory in staging and production; it
@@ -263,7 +263,7 @@ adapter database role it shares):
 |---|---|---|---|
 | `JUDGE_DISPATCH_ENABLED` | `false` (dev), `true` (staging/production) | bool | Run the dispatcher. |
 | `JUDGE_DISPATCH_BATCH_SIZE` | 50 | 1-100 | Evaluation requests claimed per cycle. |
-| `JUDGE_DISPATCH_LEASE_SECONDS` | 5 | 5-300 | Wait before a failed hand-off is retried; doubles per attempt, capped at 300 s. |
+| `JUDGE_DISPATCH_LEASE_SECONDS` | 15 | 5-300 | Wait before a failed hand-off is retried; doubles per attempt, capped at 300 s. |
 | `JUDGE_DISPATCH_POLL_INTERVAL` | 50ms | 20ms-1m | Wait between claim cycles when the queue is drained; a full batch that goes through is followed at once. |
 | `JUDGE_DISPATCH_CONCURRENCY` | 16 | 1-64 | Claimed requests sent to Judge at once, per replica. |
 

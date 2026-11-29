@@ -35,7 +35,10 @@ parser.add_argument("--accounts", default="", help="keep the imported students h
 parser.add_argument("--max-failures", type=int, default=0, help="give up once this many students have failed (0: never)")
 parser.add_argument("--offset", type=int, default=0, help=argparse.SUPPRESS)  # first student number of one generator
 parser.add_argument("--json", default="", help=argparse.SUPPRESS)  # where one generator leaves its timings
+parser.add_argument("--sitting", default="", help=argparse.SUPPRESS)  # the exam one generator joins
 args = parser.parse_args()
+if args.web and not args.origin:
+    parser.error("--web needs --origin: the web app refuses requests without its own origin")
 WEB = [url.rstrip("/") + "/api" for url in args.web.split(",") if url]
 BASE = args.gateway + "/api"
 RUN = uuid.uuid4().hex[:6].upper()
@@ -186,7 +189,9 @@ POLL_DELAYS = (0.1, 0.1, 0.15, 0.2, 0.25, 0.4, 0.6, 1.0)
 
 def poll(path, token, address, done, step):
     started = time.perf_counter()
-    for attempt in range(600):
+    attempt = -1
+    while time.perf_counter() - started < 900:
+        attempt += 1
         time.sleep(POLL_DELAYS[attempt] if attempt < len(POLL_DELAYS) else 1.5 if attempt < 20 else 3)
         found = call("GET", path, token=token, address=address, expect=200)
         if done(found):
@@ -241,7 +246,12 @@ def percentile(values, p):
 
 
 def main():
-    tenant, exam_version_id, item_id, accounts, opens = setup()
+    if args.sitting:
+        with open(args.sitting) as file:
+            tenant, exam_version_id, item_id, accounts, opens = json.load(file)
+        accounts = accounts[args.offset:args.offset + args.students]
+    else:
+        tenant, exam_version_id, item_id, accounts, opens = setup()
     time.sleep(max(0, opens + 2 - time.time()))
     print(f"{len(accounts)} students arriving over {args.ramp:.0f}s, {args.runs} runs each\n")
     started = time.time()
@@ -288,17 +298,19 @@ def report(result):
 
 
 def split(processes):
-    """Runs the sitting as several generator processes, so one Python process is not the limit, and adds them up."""
+    """Runs one sitting from several generator processes, so one Python process is not the limit, and adds them up."""
     with tempfile.TemporaryDirectory() as folder:
+        # One exam for everybody: it is set up here, and each generator brings its share of the students.
+        sitting = os.path.join(folder, "sitting.json")
+        with open(os.open(sitting, os.O_WRONLY | os.O_CREAT, 0o600), "w") as file:
+            json.dump(setup(), file)
         running, offset = [], 0
         for number in range(processes):
             share = args.students // processes + (number < args.students % processes)
             output = os.path.join(folder, f"{number}.json")
             command = [sys.executable, os.path.abspath(__file__), *sys.argv[1:], "--students", str(share), "--processes", "1",
-                       "--offset", str(offset), "--json", output,
+                       "--offset", str(offset), "--json", output, "--sitting", sitting,
                        "--max-failures", str(-(-args.max_failures // processes))]
-            if args.accounts:
-                command += ["--accounts", f"{args.accounts}.{number}"]
             log = open(os.path.join(folder, f"{number}.log"), "w+")
             running.append((subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT), output, log))
             offset += share

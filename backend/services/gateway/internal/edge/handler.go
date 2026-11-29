@@ -592,7 +592,7 @@ func (handler *Handler) checkSEBRequest(parentContext context.Context, assertion
 	}
 	var result sebCheckResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, maxSEBResponseBytes)).Decode(&result); err != nil || result.Result == "" {
-		return "", errors.New("SEB request check returned an invalid response")
+		return "", fmt.Errorf("%w: SEB request check returned an invalid response", errSEBUnavailable)
 	}
 	return result.Result, nil
 }

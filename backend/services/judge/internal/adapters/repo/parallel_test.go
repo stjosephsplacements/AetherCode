@@ -8,12 +8,14 @@ import (
 
 func TestForEachParallelRunsEveryIndex(t *testing.T) {
 	t.Parallel()
-	var sum atomic.Int64
-	if err := forEachParallel(50, func(index int) error { sum.Add(int64(index)); return nil }); err != nil {
+	var calls [50]atomic.Int64
+	if err := forEachParallel(len(calls), func(index int) error { calls[index].Add(1); return nil }); err != nil {
 		t.Fatalf("forEachParallel() error = %v", err)
 	}
-	if sum.Load() != 1225 {
-		t.Fatalf("sum = %d", sum.Load())
+	for index := range calls {
+		if count := calls[index].Load(); count != 1 {
+			t.Fatalf("index %d ran %d times", index, count)
+		}
 	}
 }
 

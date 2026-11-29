@@ -20,8 +20,8 @@ earliest. The gateway also held at most 40 requests open to each service.
   push the whole queue onto long leases.
 - The Judge publisher takes 100 admissions at a time and idles for 25 ms. A job's test case objects are written and
   read eight at a time. A replica may run up to 256 jobs at once.
-- A failed hand-off to Judge, and a result that could not be recorded yet, are retried after 5 s instead of 30 s and
-  60 s. Both receivers already accept a repeat safely. Readiness still allows a 30 s cycle.
+- A failed hand-off to Judge, and a result that could not be recorded yet, are retried after 15 s instead of 30 s and
+  60 s, above the 10 s call timeout. Both receivers already accept a repeat safely. Readiness follows each hand-off, so a long batch stays ready.
 - A college's submission limit at Judge may now be set high enough for 10000 candidates (the default is unchanged).
 - A grading job that fails again and again waits longer before each retry (up to 30 s) instead of looping.
 - A lockdown check that cannot be made (busy or unreachable) still refuses the request, now as 503 with Retry-After

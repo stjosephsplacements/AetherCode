@@ -64,7 +64,9 @@ func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 		go func() {
 			defer running.Done()
 			defer func() { <-slots }()
-			failures[index] = worker.record(contextValue, completion)
+			if failures[index] = worker.record(contextValue, completion); failures[index] == nil {
+				worker.progressed()
+			}
 		}()
 	}
 	running.Wait()
@@ -76,11 +78,15 @@ func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 	}
 	// One bad completion must not mark the bridge unready while the rest go through.
 	if failed == 0 || failed < len(completions) {
-		worker.mu.Lock()
-		worker.lastGood = time.Now().UTC()
-		worker.mu.Unlock()
+		worker.progressed()
 	}
 	return len(completions) >= int(worker.runtime.BatchSize) && failed == 0, errors.Join(failures...)
+}
+
+func (worker *Worker) progressed() {
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	worker.lastGood = time.Now().UTC()
 }
 
 // record saves one completion and only then acknowledges its lease.

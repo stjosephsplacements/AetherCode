@@ -81,6 +81,8 @@ was consumed, and every request otherwise waits for that record to reach the dis
 last fraction of a second of those commits can be lost, so a capability used then could be accepted once more before
 it expires (at most 5 seconds after it was issued).
 
-A few operations record something small on a read permission, for example issuing a Safe Exam Browser launch ticket,
-starting a practice question and the similarity report. With the setting on, a crash can lose those too, and the
-person asks again. Transactions authorized to write are unaffected.
+One operation records something small on a read permission: issuing a Safe Exam Browser launch ticket. With the
+setting on, a crash can lose a just-issued ticket, and the candidate asks again. Transactions authorized to write are
+unaffected.
+
+The setting covers `WithTenantTx` only; `WithTenantGormTx` always waits for the disk.

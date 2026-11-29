@@ -71,8 +71,12 @@ export function useSubmissions(attemptPath: string, itemIds: string[]) {
         if (!stopped) setByItem((previous) => ({ ...previous, ...fetched }));
       });
     };
-    triggerRef.current = run;
     const timer = setTimeout(run, firstLoad ? 0 : pollDelay(checks.current.count++));
+    // A grading hint takes the place of the pending check rather than adding to it.
+    triggerRef.current = () => {
+      clearTimeout(timer);
+      run();
+    };
     return () => {
       stopped = true;
       clearTimeout(timer);
