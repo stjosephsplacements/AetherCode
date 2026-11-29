@@ -57,3 +57,6 @@ names a college, so the staff console refreshes its activity feed live
 `000066_placement_directory_read` gives the placement officer role read access to colleges, placement
 organisations, departments and batches, publishes the directory grant Tenant checks, and republishes every
 officer's grants (ADR-0102). Apply with Tenant `000021`.
+
+`000067_platform_stats_worker_students` repeats the statistics worker's grants, narrows its read of students to the
+four columns it matches on and adds its row policy (ADR-0104).
