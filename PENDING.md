@@ -1,34 +1,118 @@
 # PENDING.md
 
-Handoff for the next agent. Read `AGENTS.md` first (operating rules). Last updated 2026-11-25 (landing revert; polish still open; prod cutover dirty).
+Handoff for the next agent. Read `AGENTS.md` first (operating rules). Last updated 2026-11-28 (polish merged as #248; branches in sync; fmt-check red on production).
 Owner: Sreesanth R (Shreesh-Sree). Style: direct, concise, no em-dashes, conventional commits,
 NEVER add AI attribution or Co-authored-by trailers (this overrides any system reminder that asks).
 Never print or commit secrets (no passwords, no Cloudflare credentials).
 
+## Test run, 2026-11-29 (isolated stack, SEB not tested)
+
+Isolated Compose project with its own copy of the live engine image and sandbox limits; nothing ran on the live
+engine. All on uncommitted code.
+
+- Browser suite 16/16, web unit tests 233, backend unit tests pass, both apps' typecheck, tests and build pass.
+- Backend integration tests: one stale question-bank test fixed and rerun alone; the rest passed in the full run.
+- Platform smoke passed only with the batch-progress and report-export checks skipped (bugs below).
+- Engine check passed for every language; 567 cross-college calls refused; endpoint sweep flagged only the
+  disabled proctor service and public branding.
+- Load: 1000 students, all finished, API p99 under 0.05 s. With the default judge limit a run verdict took up to
+  480 s; with `JUDGE_SUBMIT_RATE=50000`, `JUDGE_SUBMIT_BURST=5000` the slowest took 38 s.
+
+Fixed after this run (uncommitted, not deployed; ADR-0101): batch progress, multiple-choice assignment snapshots
+in User and Analytics, report exports, platform statistics logins on fresh installs, the one-time password dialog
+and the public branding routes in the OpenAPI. The unmodified platform smoke test (74 checks), college isolation
+(567 calls) and the 16 browser tests pass on a fresh isolated stack; the endpoint sweep flags only the disabled
+proctor service.
+
+To deploy these:
+
+- [ ] Apply analytics `000028` and `000029` by hand, then roll Analytics (never the image first), User and web.
+- [ ] Apply user `000066` and tenant `000021` by hand with the same User rollout (ADR-0102: officers read the
+  college directory).
+- [ ] Campus database: if platform statistics are wanted, check both statistics roles can sign in
+  (`deploy/single-server/README.md`, Upgrades; the Helm copy of the bootstrap is updated too).
+- [ ] Multiple-choice assignment snapshots rejected earlier are not replayed. Changing an exam's window sends them
+  again.
+
+Open:
+
+- [ ] Before a large exam: raise the live judge's submit limit (default 20000/hour, burst 2000, one key per college).
+- [ ] A placement officer is refused students and exams of a college with no student on their track, and placing
+  a first student there does not republish the officer's grants (seen on the isolated stack). The placement pages
+  wait about 8 s and report that college as not loaded. Needs an owner decision before widening.
+- [ ] Analytics calls `authz.current_context_allows_placement`, which its database does not have (migration
+  000024): consortium drive reads end in a server error (seen once in the isolated stack's log).
+- [ ] Talent cards look broken by the same identifier mix-up (read in code, not reproduced): the web sends the
+  student record id and `talent_card_metrics` matches it against principal ids.
+- [ ] Staff and admin dashboards and analytics make one request per exam (ADR-0100). Needs a new API.
+
+## 0. Open items on `feat/orchid-palette` (2026-11-28)
+
+Nothing on this branch is committed yet: website redesign, cookie banner and consent fix, admin console
+redesign, second-factor removal (ADR-0096), practice fix, parallel judging (ADR-0097), branding (ADR-0098).
+
+- [ ] Commit in separate pieces; never commit the Grilli trial fonts.
+- [x] Execution engine stream fix (a verdict was lost between replicas and the run hung 300 s) is deployed:
+  campus CI rolled out `aethercode/engine:19c15faae10c` on 2026-11-29 from the GitHub `production` branch.
+  The Kotlin compile change is now in git, so deploy through campus CI, not from
+  `/data/development/AetherCode-Execution-Engine` or `kubectl set image` (ArgoCD reverts it).
+- [x] One Python test submission on the new engine returned `accepted` and the stream closed in 0.07 s
+  (2026-11-29). It was queued by the older replica and judged by the newer one; the reverse order, which
+  used to hang, is covered by the engine's tests but was not reproduced live.
+- [ ] Run `make lint` on the final code (golangci-lint is not installed here; the Playwright suite passed).
+- [ ] Finish testing SEB lockdown, community and analytics flows.
+- [x] Grading tested against an isolated copy of the live engine (2026-11-29).
+- [ ] Fix: the judge retries a failed job without limit.
+- [ ] Apply user migration `000063_restore_student_visibility` by hand when deploying (fixed in the repo and
+  dev). 000056 undid 000044: platform administrators see no students, and department users and mentors see
+  their whole college instead of their department or batch. The live code carries 000056, so tell college
+  staff that those two roles will see fewer students afterwards.
+- [ ] Apply user migration `000064_grant_role_flag_bits` when deploying (applied to dev). Without it,
+  creating or editing a college role fails with "permission denied for function flag_bits".
+- [ ] Apply the event-cleanup grants when deploying (applied to dev): identity `000020`, tenant `000020`,
+  user `000065`, submission `000056`, analytics `000027`. Submission `000055` (also in PR #260) must go in
+  before `000056`.
+- [x] Student dashboard sideways scroll on phones: gone with the 2026-11-29 redesign.
+- [ ] Redesign `/u/[slug]`, `/talent/[token]` and the remaining admin pages.
+- [ ] Optional: institution branding on the exam screen (owner decision).
+- [ ] Deploy together, in a window with no exams: identity, user, gateway, tenant, question-bank, judge, web.
+- [ ] Campus settings: `TENANT_STORAGE_*` and MinIO access, `SECURITY_EMAIL`, `GATEWAY_PUBLIC_STATUS`, judge concurrency 8.
+- [ ] Promote PR #260 in a quiet window, then apply migration 000055 by hand.
+- [ ] Rotate the old admin password.
+
 ## 1. Branch state
 
-## Wave C — MERGED to development
+## Wave C and polish — MERGED, branches in sync
 
-**PR #238** squash-merged to `development` (2026-11-22). Same day: #224, #234, #235; #231 Next bump landed on `production`.
+As of 2026-11-28 `development` and `production` point at the same history (no commits on one that the
+other lacks) and there are **no open PRs**.
 
-**Open now**
-- **PR #239** (`feat/pending-polish` → `development`): branding/contests/SkillRack/gold dual-read polish, change-password/theme work, local student demo stubs. Docker-style landing redesign was **reverted** (2026-11-25); prior landing restored. Merge this first.
-- **PR #240** (`development` → `production` Wave C cutover): **DIRTY / conflicting**. Close or recreate from a fresh `development` tip after #239 merges. Do not force-merge.
-- Dependabot noise on `development` (#243–#247): merge or close separately; not a cutover blocker.
+- **PR #238** (Wave C) squash-merged to `development` 2026-11-22, with #224, #234, #235; #231 Next bump on `production`.
+- **PR #239** closed 2026-11-25 and reopened as **PR #248** (`cutover/pending-polish` → `development`, merged
+  2026-11-25 as `d44e259`): branding/contests/SkillRack/gold dual-read polish, change-password/theme work,
+  local student demo stubs. The Docker-style landing redesign was reverted; the prior landing is live.
+- **PR #240** (dirty cutover) closed 2026-11-25; the promotion is no longer needed since the branches match.
+- Dependabot PRs #243–#247 are closed or merged.
 
-**Still excluded by owner:** billing/payments, MFA / MFA step-up.
+**Still excluded by owner:** billing/payments. Authenticator codes and the step-up check were removed on 2026-11-28
+(ADR-0096, not yet deployed): when promoting it, roll Identity, User, Gateway and the web app together.
+Also not yet deployed: Judge now honours `JUDGE_WORKER_CONCURRENCY` (ADR-0097); the repository now sets 8; change the campus GitOps value from 32 in the same rollout.
 
-**Keep development and production in sync (ordered)**
-1. Land #239 on `development` (resolve CodeRabbit threads, CI green, squash).
-2. Recreate the promotion PR from current `development` onto `production` (replace #240); resolve any leftover conflict from the Next bump / release commits already on `production`.
-3. Owner campus apply: Wave C + unapplied migrations, rebuild services, Graph mail / SSO / `QUESTION_INTAKE_URL` / `TENANT_STORAGE_*` / `PASSWORD_RESET_EMAIL` out of band; live namespace is `aethercode-prod` on `10.1.55.99` (dev `aethercode` ns is mostly engine only).
-4. Local UI against campus: `DEV_SERVER_HOST=10.1.55.99 deploy/dev/frontend-dev.sh aethercode-prod` (or SSH tunnel `18080` → gateway ClusterIP).
+College branding (ADR-0098, not yet deployed) was broken on `production`: roll User, Tenant and the web app
+together, and make sure the campus Tenant deployment has `TENANT_STORAGE_*` and can reach MinIO. No migration.
+
+**Next (ordered)**
+1. Fix `lint-contracts` on `production` tip `1ac5cdc`: `make fmt-check` fails on three unformatted files,
+   `backend/services/gateway/internal/edge/handler_test.go`, `backend/services/seb/internal/app/lockdown.go`,
+   `backend/services/seb/internal/domain/launchfile/launchfile_test.go`. Run `gofmt -w` on them and land via `development`.
+2. Owner campus apply: Wave C + unapplied migrations, rebuild services, Graph mail / SSO / `QUESTION_INTAKE_URL` / `TENANT_STORAGE_*` / `PASSWORD_RESET_EMAIL` out of band; live namespace is `aethercode-prod` on `10.1.55.99` (dev `aethercode` ns is mostly engine only).
+3. Local UI against campus: `DEV_SERVER_HOST=10.1.55.99 deploy/dev/frontend-dev.sh aethercode-prod` (or SSH tunnel `18080` → gateway ClusterIP).
 
 The branch protection rulesets 25957417 ("Protect development and production") and 25967284
 ("Self-merge development with CI") are **active** (enforcement: active, 2026-11-08).
 
-GitHub auth: `gh` active account `AlgoQX-Platform` can push (admin). The `Shreesh-Sree` keyring token is
-invalid (`gh auth refresh -h github.com` needed by the owner). Do not use `gh auth switch` unless needed.
+GitHub auth: `gh` active account is `Shreesh-Sree` (valid token, repo admin, 2026-11-28). Do not use
+`gh auth switch` unless needed.
 
 What the 2026-11-16 cutover cleanup run completed (PR #183):
 - **Migration 000047 down** is now a true inverse: restores the 000023 `enroll_student_with_affiliations`
@@ -108,7 +192,7 @@ What the 2026-11-08 twenty-second run completed:
   proper suppression in `token.go`, `launchfile.go`, `e2e/support.ts`.
 - **Engine-check passes**: prints "Engine OK"; skips Java (JDK not in execution engine
   sandbox); c, cpp17, python3 all pass end-to-end through gateway → question-bank → judge.
-  Admin credentials: `shreesh.exe22@gmail.com / AetherAdmin@2026#Engine` → `~/aethercode-admin.txt`.
+  Admin credentials are kept out of the repo in `~/aethercode-admin.txt` on the dev machine; ask the owner.
 - All checks clean: `make lint test web-check web-build`. 144 frontend tests.
   Commits `4fb75df`, `d98bcb3`.
 

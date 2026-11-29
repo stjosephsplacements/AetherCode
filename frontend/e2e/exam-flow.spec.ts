@@ -6,7 +6,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp } from "./seed";
-import { GATEWAY, adminEmail, adminPassword, adminTotpSecret, call, dismissOnboarding, freshTotp } from "./support";
+import { GATEWAY, adminEmail, adminPassword, call, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 const CORRECT = "n = int(input())\nprint(n * (n + 1) // 2)\n";
@@ -32,16 +32,12 @@ async function newPage(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
-async function signIn(browser: Browser, identifier: string, password: string, totpSecret?: string): Promise<Page> {
+async function signIn(browser: Browser, identifier: string, password: string): Promise<Page> {
   const page = await newPage(browser);
   await page.goto("/login");
   await page.getByLabel("Roll number or username").fill(identifier);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /sign in/i }).click();
-  if (totpSecret) {
-    await page.locator("#code").fill(await freshTotp(totpSecret));
-    await page.getByRole("button", { name: /verify and sign in/i }).click();
-  }
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
   return page;
 }
@@ -117,7 +113,7 @@ test("password change → start → run/submit → end test → release → scor
   await intruder.close();
 
   // Teacher: release the results from the live monitor.
-  const teacher = await signIn(browser, adminEmail, adminPassword, adminTotpSecret);
+  const teacher = await signIn(browser, adminEmail, adminPassword);
   teacher.on("dialog", (dialog) => void dialog.accept());
   // A platform administrator works in a college only after opening it (areas.spec.ts).
   await teacher.goto(`/admin/open?college=${setup.tenant}&next=${encodeURIComponent("/staff")}`);

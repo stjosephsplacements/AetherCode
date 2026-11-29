@@ -58,3 +58,6 @@ apps/exam-v1/scripts/*.csv
 __pycache__/
 *.pyc
 graphify-out/
+
+# Trial fonts: local evaluation only, never committed or deployed.
+frontend/public/fonts/trial/

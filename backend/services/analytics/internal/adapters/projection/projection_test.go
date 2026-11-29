@@ -280,3 +280,15 @@ func TestDecodeAttemptStartedDropsUndeclaredSourceReferences(t *testing.T) {
 		t.Fatalf("the source reference reached the decoded payload: %+v", payload)
 	}
 }
+
+func TestAssignmentItemsAcceptMultipleChoiceWithoutBundle(t *testing.T) {
+	mcq, coding := "mcq", "coding"
+	item := assignmentItem{ExamItemID: projectionUUID, MaximumScore: json.Number("1"), Kind: &mcq}
+	if !validAssignmentItems([]assignmentItem{item}) {
+		t.Fatal("multiple-choice item without a bundle was rejected")
+	}
+	item.Kind = &coding
+	if validAssignmentItems([]assignmentItem{item}) {
+		t.Fatal("coding item without a bundle was accepted")
+	}
+}

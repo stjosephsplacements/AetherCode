@@ -2,7 +2,6 @@ import { ArrowSquareOut } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { publicProfile } from "@/lib/server/public-profile";
-import { lettermark } from "@/lib/lettermark";
 
 // Always live: hiding a profile must take effect at once.
 export const dynamic = "force-dynamic";
@@ -29,9 +28,6 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
       <article className="rounded-surface overflow-hidden border border-line-strong bg-surface shadow-[var(--shadow-panel)]">
         <header className="flex flex-wrap items-center gap-5 border-b border-line-strong p-6 sm:p-8">
-          <span aria-hidden className="grid size-20 shrink-0 place-items-center bg-brand font-mono text-[26px] font-semibold text-brand-ink">
-            {lettermark(name)}
-          </span>
           <div className="min-w-0">
             <p className="font-mono text-[12px] text-ink-subtle">{"// @"}{profile.slug}</p>
             <h1 className="mt-1 text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-ink sm:text-[2.6rem]">{name}</h1>

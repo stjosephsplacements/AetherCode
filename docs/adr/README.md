@@ -99,3 +99,12 @@ Each decision is a numbered file; new ones start from [the template](0000-templa
 | [0092](0092-college-contests.md) | College-scoped practice contests and live leaderboards (accepted) |
 | [0093](0093-mcq-practice.md) | Multiple-choice practice with explanations after submit (accepted) |
 | [0094](0094-seb-quit-self-service.md) | SEB quit-token self-service after hand-in (accepted) |
+| [0095](0095-public-service-status.md) | Public service status, off by default (accepted) |
+| [0096](0096-remove-second-factor.md) | Remove authenticator codes and the step-up check (accepted) |
+| [0097](0097-judge-dispatches-in-parallel.md) | A Judge replica dispatches several jobs at once (accepted) |
+| [0098](0098-branding-in-the-console.md) | Branding is edited in the console (accepted) |
+| [0099](0099-intake-authoring-in-the-console.md) | Question intake's authoring tools in the console (accepted) |
+| [0100](0100-web-waits-out-the-request-budget.md) | The web server waits out the request budget (accepted) |
+| [0101](0101-analytics-joins-students-by-principal.md) | Analytics joins by principal; department staff read their batches (accepted) |
+| [0102](0102-placement-officers-read-the-college-directory.md) | Placement officers read the college directory (accepted) |
+| [0103](0103-exams-are-set-up-in-four-steps.md) | Exams are set up in four steps (accepted) |

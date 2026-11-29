@@ -25,6 +25,8 @@ export async function proxy(request: NextRequest) {
     pathname === "/auth/forgot-password" ||
     pathname === "/auth/reset-password" ||
     pathname.startsWith("/loader-preview") ||
+    // Logos appear on the sign-in page.
+    pathname === "/branding/logo" ||
     isPublic(pathname);
   const isAPI = pathname.startsWith("/api/");
   const access = request.cookies.get(ACCESS_COOKIE)?.value;

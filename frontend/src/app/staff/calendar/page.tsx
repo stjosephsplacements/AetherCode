@@ -9,10 +9,8 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import type { ExamVersion } from "@/lib/api-types";
 import { daysOfWindow, monthGrid, monthOf, overlappingPairs, parseMonth, shiftMonth, sharedWindow } from "@/lib/calendar";
 import { type ExamWithVersion, listExams } from "@/lib/server/exams";
-import { listPublishedPolicyVersions } from "@/lib/server/proctor-policies";
 import { requireCollege } from "@/lib/server/staff";
 import { TIME_ZONE, cn, formatDateTime, formatTime } from "@/lib/utils";
-import { NewExamDialog } from "../exams/new-exam-dialog";
 
 export const metadata: Metadata = { title: "Calendar" };
 
@@ -80,7 +78,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   } catch (error) {
     return <LoadError error={error} />;
   }
-  const policies = await listPublishedPolicyVersions(staff.tenantId).catch(() => []);
 
   const scheduled = exams.flatMap(({ exam, version, college }) =>
     version && version.status !== "retired" ? [{ examId: exam.id, version, opensAt: version.opens_at, closesAt: version.closes_at, college }] : [],
@@ -122,10 +119,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="animate-enter">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="font-mono text-[12px] text-ink-subtle">Calendar / college time, {TIME_ZONE}</p>
-          <h1 className="mt-2 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-ink">{monthName.format(new Date(`${month}-01T00:00:00Z`))}</h1>
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">{monthName.format(new Date(`${month}-01T00:00:00Z`))}</h1>
+          <p className="text-[13px] text-ink-muted">Exam windows in college time, {TIME_ZONE}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button asChild variant="secondary" size="icon" aria-label="Previous month">
@@ -141,17 +138,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <CaretRight />
             </Link>
           </Button>
-          <NewExamDialog policies={policies} />
+          <Button asChild>
+            <Link href="/staff/exams/new">New exam</Link>
+          </Button>
         </div>
       </header>
 
       <div className="mt-7 grid gap-3 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-9">
           <div className="overflow-x-auto">
-            <div className="min-w-[760px] overflow-hidden rounded-surface border border-line bg-surface shadow-[var(--shadow-panel)]">
+            <div className="min-w-[760px] overflow-hidden rounded-surface border border-line bg-surface">
               <div className="grid grid-cols-7 bg-sidebar">
                 {WEEKDAYS.map((weekday, index) => (
-                  <div key={weekday} className={cn("px-3 py-2 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle", index > 0 && "border-l border-line")}>
+                  <div key={weekday} className={cn("px-3 py-2 text-[12.5px] text-ink-muted", index > 0 && "border-l border-line")}>
                     {weekday}
                   </div>
                 ))}
@@ -216,7 +215,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line">
               {counts.map(({ state, count }) => (
                 <div key={state} className="bg-surface px-3 py-2.5">
-                  <dt className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-subtle">
+                  <dt className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
                     {state === "live" && count > 0 && <span aria-hidden className="size-1.5 animate-pulse rounded-pill bg-brand" />}
                     {STATE_NAME[state]}
                   </dt>

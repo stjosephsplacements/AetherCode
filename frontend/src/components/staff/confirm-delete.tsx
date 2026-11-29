@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Field, FormMessage, TextArea, TextInput, type ActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogCancel, DialogContent, DialogTrigger, dialogFooter } from "@/components/ui/dialog";
 
 const REASON_MAX = 500;
 
@@ -78,7 +78,7 @@ export function ConfirmDelete({
       </DialogTrigger>
       <DialogContent title={title} description={description}>
         <form
-          className="space-y-4 p-6"
+          className="min-h-0 space-y-4 overflow-y-auto p-6 pt-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (ready && !pending) remove();
@@ -95,14 +95,10 @@ export function ConfirmDelete({
             </Field>
           )}
           <FormMessage state={{ error }} />
-          <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost">
-                Keep it
-              </Button>
-            </DialogClose>
-            <Button type="submit" disabled={!ready || pending} className="bg-danger text-canvas hover:bg-danger/90">
-              {pending ? <CircleNotch className="animate-spin" /> : <Trash />}
+          <div className={dialogFooter}>
+            <DialogCancel>Keep it</DialogCancel>
+            <Button type="submit" data-tone="danger" disabled={!ready || pending} className="bg-danger text-canvas hover:bg-danger/90">
+              {pending && <CircleNotch className="animate-spin" />}
               {label}
             </Button>
           </div>

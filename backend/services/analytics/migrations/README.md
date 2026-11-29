@@ -35,3 +35,11 @@ tables remain immutable (no soft delete) as they rebuild from source events.
 `000015_best_question_evaluation` makes the per-question rollup count each
 question once, by its best evaluation, now that Submission evaluates a
 question on every per-question submit (Submission ADR-0025).
+
+`000028_student_identity_projection` pairs each student record id with its principal and college department,
+joins every batch and placement rebuild through that pair, lets department staff read their own batches'
+progress (ADR-0101), repairs `rebuild_medallion_gold`, and rebuilds the rollups from what is already
+projected. Apply it before the Analytics image that writes the table.
+
+`000029_grant_report_export_soft_delete_columns` lets the application role read the columns 000012 added;
+without it every report export read is refused.

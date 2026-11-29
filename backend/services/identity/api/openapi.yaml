@@ -3,9 +3,8 @@ info:
   title: AetherCode Identity API
   version: 1.0.0
   description: |
-    Public authentication and self-service MFA API. Responses containing a
-    bearer, TOTP secret, or recovery codes are returned with `Cache-Control:
-    no-store`. Development-only delivery tokens are omitted in production.
+    Public authentication API. Responses containing a bearer are returned with
+    `Cache-Control: no-store`. Development-only delivery tokens are omitted in production.
 paths:
   /healthz:
     get:
@@ -92,7 +91,7 @@ paths:
             schema: {$ref: '#/components/schemas/LoginRequest'}
       responses:
         '200':
-          description: Access and refresh tokens, or an MFA challenge.
+          description: Access and refresh tokens.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TokenPair'}
@@ -108,36 +107,6 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '423': {$ref: '#/components/responses/Error'}
-        '500':
-          $ref: '#/components/responses/Problem500'
-        '429':
-          $ref: '#/components/responses/Problem429'
-      security:
-      - credentialAuth: []
-  /v1/auth/mfa/verify-login:
-    post:
-      summary: Complete an MFA login challenge
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/MFALoginRequest'}
-      responses:
-        '200':
-          description: Access and refresh tokens
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/TokenPair'}
-          headers:
-            RateLimit-Limit:
-              $ref: '#/components/headers/RateLimit-Limit'
-            RateLimit-Remaining:
-              $ref: '#/components/headers/RateLimit-Remaining'
-            RateLimit-Reset:
-              $ref: '#/components/headers/RateLimit-Reset'
-            Access-Control-Allow-Origin:
-              $ref: '#/components/headers/Access-Control-Allow-Origin'
-        '401': {$ref: '#/components/responses/Error'}
         '500':
           $ref: '#/components/responses/Problem500'
         '429':
@@ -255,111 +224,6 @@ paths:
           $ref: '#/components/responses/Problem429'
       security:
       - credentialAuth: []
-  /v1/auth/mfa/totp:
-    post:
-      summary: Start TOTP enrollment
-      security: [bearerAuth: []]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [label]
-              additionalProperties: false
-              properties:
-                label: {type: string, minLength: 1, maxLength: 120}
-      responses:
-        '201':
-          description: A pending factor and one-time TOTP seed.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/TOTPEnrollment'}
-          headers:
-            RateLimit-Limit:
-              $ref: '#/components/headers/RateLimit-Limit'
-            RateLimit-Remaining:
-              $ref: '#/components/headers/RateLimit-Remaining'
-            RateLimit-Reset:
-              $ref: '#/components/headers/RateLimit-Reset'
-            Access-Control-Allow-Origin:
-              $ref: '#/components/headers/Access-Control-Allow-Origin'
-        '400': {$ref: '#/components/responses/Error'}
-        '401': {$ref: '#/components/responses/Error'}
-        '500':
-          $ref: '#/components/responses/Problem500'
-        '429':
-          $ref: '#/components/responses/Problem429'
-  /v1/auth/mfa/totp/{factor_id}/activate:
-    post:
-      summary: Activate a pending TOTP factor
-      security: [bearerAuth: []]
-      parameters:
-      - $ref: '#/components/parameters/FactorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TOTPCode'}
-      responses:
-        '200':
-          description: One-time recovery codes; store them securely.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RecoveryCodes'}
-          headers:
-            RateLimit-Limit:
-              $ref: '#/components/headers/RateLimit-Limit'
-            RateLimit-Remaining:
-              $ref: '#/components/headers/RateLimit-Remaining'
-            RateLimit-Reset:
-              $ref: '#/components/headers/RateLimit-Reset'
-            Access-Control-Allow-Origin:
-              $ref: '#/components/headers/Access-Control-Allow-Origin'
-        '400': {$ref: '#/components/responses/Error'}
-        '401': {$ref: '#/components/responses/Error'}
-        '500':
-          $ref: '#/components/responses/Problem500'
-        '429':
-          $ref: '#/components/responses/Problem429'
-  /v1/auth/mfa/step-up:
-    post:
-      summary: Elevate an authenticated session to MFA-verified
-      description: >-
-        Accepts a TOTP code from the principal named in the bearer access token
-        and returns a new token pair whose access token carries an
-        mfa_verified_at claim.
-      security: [bearerAuth: []]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              additionalProperties: false
-              properties:
-                code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true, maxLength: 1000}
-      responses:
-        '200':
-          description: MFA-elevated token pair
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/TokenPair'}
-          headers:
-            RateLimit-Limit:
-              $ref: '#/components/headers/RateLimit-Limit'
-            RateLimit-Remaining:
-              $ref: '#/components/headers/RateLimit-Remaining'
-            RateLimit-Reset:
-              $ref: '#/components/headers/RateLimit-Reset'
-            Access-Control-Allow-Origin:
-              $ref: '#/components/headers/Access-Control-Allow-Origin'
-        '401': {$ref: '#/components/responses/Error'}
-        '500':
-          $ref: '#/components/responses/Problem500'
-        '429':
-          $ref: '#/components/responses/Problem429'
   /v1/auth/password:
     post:
       summary: Change password for the authenticated principal
@@ -442,7 +306,7 @@ paths:
                 code_verifier: {type: string, minLength: 1, maxLength: 1000}
       responses:
         '200':
-          description: Access and refresh tokens, or an MFA challenge.
+          description: Access and refresh tokens.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TokenPair'}
@@ -521,25 +385,6 @@ paths:
           $ref: '#/components/responses/Problem500'
         '429':
           $ref: '#/components/responses/Problem429'
-  /v1/auth/mfa/totp/{factor_id}:
-    delete:
-      summary: Disable a TOTP factor with current-factor proof
-      security: [bearerAuth: []]
-      parameters:
-      - $ref: '#/components/parameters/FactorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TOTPCode'}
-      responses:
-        '204': {description: Factor disabled, headers: {RateLimit-Limit: {$ref: '#/components/headers/RateLimit-Limit'}, RateLimit-Remaining: {$ref: '#/components/headers/RateLimit-Remaining'}, RateLimit-Reset: {$ref: '#/components/headers/RateLimit-Reset'}, Access-Control-Allow-Origin: {$ref: '#/components/headers/Access-Control-Allow-Origin'}}}
-        '400': {$ref: '#/components/responses/Error'}
-        '401': {$ref: '#/components/responses/Error'}
-        '500':
-          $ref: '#/components/responses/Problem500'
-        '429':
-          $ref: '#/components/responses/Problem429'
 components:
   securitySchemes:
     bearerAuth:
@@ -552,12 +397,6 @@ components:
       in: cookie
       name: X-No-Auth-Required
       description: Marker scheme for authentication endpoints that are intentionally unauthenticated (register, login, token verification). These operations are rate-limited and brute-force protected per RFC8725. No credential is passed in this header — it documents the security posture.
-  parameters:
-    FactorID:
-      name: factor_id
-      in: path
-      required: true
-      schema: {$ref: '#/components/schemas/UUID'}
   responses:
     Error:
       description: Stable machine-readable API error.
@@ -673,13 +512,6 @@ components:
         email: {$ref: '#/components/schemas/Email'}
         password: {type: string, format: password, writeOnly: true, maxLength: 1000}
         tenant_id: {$ref: '#/components/schemas/UUID'}
-    MFALoginRequest:
-      type: object
-      required: [mfa_challenge_token, code]
-      additionalProperties: false
-      properties:
-        mfa_challenge_token: {$ref: '#/components/schemas/OpaqueToken'}
-        code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true, maxLength: 1000}
     RefreshRequest:
       type: object
       required: [refresh_token]
@@ -693,12 +525,7 @@ components:
         access_token_expires_at: {type: string, format: date-time, readOnly: true, maxLength: 35}
         refresh_token: {type: string, readOnly: true, maxLength: 1000}
         refresh_token_expires_at: {type: string, format: date-time, readOnly: true, maxLength: 35}
-        mfa_required: {type: boolean, readOnly: true}
-        mfa_challenge_token: {type: string, readOnly: true, maxLength: 1000}
-        mfa_challenge_expires_at: {type: string, format: date-time, readOnly: true, maxLength: 35}
-      oneOf:
-      - required: [access_token, access_token_expires_at, refresh_token, refresh_token_expires_at]
-      - required: [mfa_required, mfa_challenge_token, mfa_challenge_expires_at]
+      required: [access_token, access_token_expires_at, refresh_token, refresh_token_expires_at]
     PasswordResetRequested:
       type: object
       required: [status]
@@ -709,30 +536,6 @@ components:
           type: string
           description: Present only when development-secret exposure is enabled.
           maxLength: 1000
-    TOTPEnrollment:
-      type: object
-      required: [factor_id, secret, otpauth_uri]
-      additionalProperties: false
-      properties:
-        factor_id: {$ref: '#/components/schemas/UUID'}
-        secret: {type: string, readOnly: true, maxLength: 1000}
-        otpauth_uri: {type: string, format: uri, readOnly: true, maxLength: 2048}
-    TOTPCode:
-      type: object
-      required: [code]
-      additionalProperties: false
-      properties:
-        code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true, maxLength: 1000}
-    RecoveryCodes:
-      type: object
-      required: [recovery_codes]
-      additionalProperties: false
-      properties:
-        recovery_codes:
-          type: array
-          readOnly: true
-          items: {type: string, maxLength: 1000}
-          maxItems: 200
     Principal:
       type: object
       required: [id, display_name, status, version, created_at, updated_at]

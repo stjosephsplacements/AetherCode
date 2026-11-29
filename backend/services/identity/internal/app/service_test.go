@@ -24,7 +24,6 @@ type memoryStore struct {
 	resetRequest PasswordResetRequest
 	noAccount    bool // RequestPasswordReset finds no live account
 	reset        PasswordReset
-	mfaChallenge MFAChallenge
 	session      Session
 	provisioned  []NewAccount
 	updated      *AccountChanges
@@ -64,27 +63,6 @@ func (store *memoryStore) ResetPassword(_ context.Context, command PasswordReset
 }
 
 func (store *memoryStore) ValidateAccessToken(context.Context, string, string) error { return nil }
-
-func (store *memoryStore) CreateMFAChallenge(_ context.Context, command MFAChallenge) error {
-	store.mfaChallenge = command
-	return nil
-}
-
-func (store *memoryStore) CompleteMFAChallenge(_ context.Context, _ MFAChallengeCompletion) (Session, error) {
-	return store.session, nil
-}
-
-func (store *memoryStore) BeginTOTP(context.Context, TOTPEnrollment) error { return nil }
-
-func (store *memoryStore) ActivateTOTP(context.Context, TOTPActivation) ([]string, error) {
-	return []string{"ABCDEFGH-IJKLMNO"}, nil
-}
-
-func (store *memoryStore) DisableTOTP(context.Context, TOTPDisable) error { return nil }
-
-func (store *memoryStore) PerformMFAStepUp(_ context.Context, _ MFAStepUpCommand) (Session, error) {
-	return store.session, nil
-}
 
 func (store *memoryStore) GetPrincipal(context.Context, string) (*Principal, error) {
 	return nil, nil
@@ -171,35 +149,6 @@ func TestLoginRejectsMalformedTenantBeforeStorage(t *testing.T) {
 	}
 }
 
-func TestLoginReturnsOneTimeMFAChallengeInsteadOfSessionWhenRequired(t *testing.T) {
-	t.Parallel()
-	store := &memoryStore{session: Session{PrincipalID: testPrincipalID, AuthzRevision: 1, MFARequired: true}}
-	service := newTestService(t, store)
-	service.newID = sequentialIDs(testFamilyID, testTokenID, testAccessID, "019b11a0-0000-7000-8000-000000000005")
-	tokens := []string{"unused-refresh-bearer", "mfa-challenge-bearer"}
-	service.newOpaqueToken = func() (string, error) {
-		value := tokens[0]
-		tokens = tokens[1:]
-		return value, nil
-	}
-	now := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
-	service.now = func() time.Time { return now }
-	pair, err := service.Login(context.Background(), "user@example.com", "AetherCode2026", "", "127.0.0.1", "test-agent", testAccessID)
-	if err != nil {
-		t.Fatalf("Login() error = %v", err)
-	}
-	if !pair.MFARequired || pair.MFAChallengeToken != "mfa-challenge-bearer" || pair.AccessToken != "" || pair.RefreshToken != "" {
-		t.Fatalf("MFA login result = %#v", pair)
-	}
-	expected := domain.HashToken(pair.MFAChallengeToken)
-	if string(store.mfaChallenge.TokenHash) != string(expected[:]) {
-		t.Fatal("Login() passed a raw MFA challenge bearer to storage")
-	}
-	if !store.mfaChallenge.ExpiresAt.Equal(now.Add(5 * time.Minute)) {
-		t.Fatalf("MFA challenge expiry = %s", store.mfaChallenge.ExpiresAt)
-	}
-}
-
 func newTestService(t *testing.T, store *memoryStore) *Service {
 	t.Helper()
 	seed := make([]byte, ed25519.SeedSize)
@@ -213,7 +162,7 @@ func newTestService(t *testing.T, store *memoryStore) *Service {
 	service, err := NewService(store, Options{
 		Signer: signer, AccessTokenLifetime: 15 * time.Minute, RefreshTokenLifetime: 24 * time.Hour,
 		EmailVerificationLifetime: time.Hour, PasswordResetLifetime: time.Hour,
-		MFAChallengeLifetime: 5 * time.Minute, LockoutThreshold: 5, LockoutDuration: 15 * time.Minute, DeliveryTokenKey: make([]byte, 32),
+		LockoutThreshold: 5, LockoutDuration: 15 * time.Minute, DeliveryTokenKey: make([]byte, 32),
 	})
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -258,17 +207,6 @@ func (store *memoryStore) UpdateAccount(_ context.Context, _ string, changes Acc
 	return nil
 }
 func (store *memoryStore) DiscardAccounts(context.Context, []string, AccountAudit) error { return nil }
-
-func TestFreshMFADropsStaleStamp(t *testing.T) {
-	now := time.Now()
-	fresh, stale := now.Add(-5*time.Minute), now.Add(-16*time.Minute)
-	if freshMFA(&fresh, now) != &fresh {
-		t.Fatal("a stamp inside the window must be kept")
-	}
-	if freshMFA(&stale, now) != nil || freshMFA(nil, now) != nil {
-		t.Fatal("a stale or missing stamp must be dropped")
-	}
-}
 
 type recordingMailer struct{ sent chan [2]string }
 

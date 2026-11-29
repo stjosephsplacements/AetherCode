@@ -1,7 +1,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { type BrandingConfig, logoFiles, parseBranding, pickBrand, usableAccent } from "@/lib/branding";
+import { type BrandingConfig, logoFiles, logoURL, parseBranding, pickBrand, usableAccent } from "@/lib/branding";
 import { gateway } from "@/lib/server/gateway";
 
 const EMPTY: BrandingConfig = { default: {}, tenants: {} };
@@ -10,7 +10,7 @@ let cached: { file: string; content: string; config: BrandingConfig } | null = n
 type BrandingView = {
   app_name?: string | null;
   accent_color?: string | null;
-  logos?: { id: string; url?: string; content_type: string; position: number; alt_text: string }[];
+  logos?: { id: string; position: number }[];
 };
 
 /** The branding file, re-read when it changes, so a new logo needs no restart. */
@@ -33,12 +33,6 @@ async function loadConfig(): Promise<{ file: string; config: BrandingConfig } | 
 
 export type Brand = { name: string | null; color: string | null; logoURLs: string[] };
 
-function gatewayLogoURL(rawURL: string | undefined, logoID: string, tenantId: string | null): string {
-  if (rawURL?.startsWith("http://") || rawURL?.startsWith("https://")) return rawURL;
-  const query = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : "";
-  return `/api/tenant/v1/branding/logos/${encodeURIComponent(logoID)}${query}`;
-}
-
 async function brandFromGateway(tenantId: string | null): Promise<Brand | null> {
   const query = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : "";
   try {
@@ -53,7 +47,7 @@ async function brandFromGateway(tenantId: string | null): Promise<Brand | null> 
       color: view.accent_color && usableAccent(view.accent_color) ? view.accent_color.toLowerCase() : null,
       logoURLs: (view.logos ?? [])
         .sort((left, right) => left.position - right.position)
-        .map((logo) => gatewayLogoURL(logo.url, logo.id, tenantId)),
+        .map((logo) => logoURL(logo.id)),
     };
   } catch {
     return null;

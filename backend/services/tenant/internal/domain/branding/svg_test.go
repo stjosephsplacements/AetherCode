@@ -17,3 +17,12 @@ func TestSanitizeSVGAllowsSimpleLogo(t *testing.T) {
 		t.Fatalf("expected simple svg, got err=%v len=%d", err, len(out))
 	}
 }
+
+func TestSanitizeSVGRejectsHandlersWithoutASpace(t *testing.T) {
+	t.Parallel()
+	for _, svg := range []string{`<svg/onload="alert(1)"></svg>`, `<svg><rect width="1"onclick="alert(1)"/></svg>`} {
+		if _, err := SanitizeSVG([]byte(svg)); err == nil {
+			t.Fatalf("expected %q to be rejected", svg)
+		}
+	}
+}

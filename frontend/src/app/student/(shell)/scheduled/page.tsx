@@ -1,4 +1,3 @@
-import { CalendarDots } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,17 +27,14 @@ export default async function ScheduledPage({ searchParams }: { searchParams: Pr
     <div className="animate-enter">
       <PageHeader title="Scheduled" description="Upcoming exams, soonest first." />
       {paged.total === 0 ? (
-        <EmptyState>
-          <CalendarDots className="mx-auto mb-3 size-6 text-ink-subtle" />
-          Nothing is scheduled. New exams show up here as soon as faculty assign them.
-        </EmptyState>
+        <div><EmptyState>Nothing is scheduled. New exams show up here as soon as faculty assign them.</EmptyState></div>
       ) : (
         <ol className="space-y-3">
           {rows.map((assignment) => {
             const open = live.includes(assignment);
             const date = new Date(assignment.available_from);
             return (
-              <li key={assignment.id} className={`flex flex-wrap items-center gap-4 rounded-panel border bg-surface shadow-[var(--shadow-panel)] p-4 ${open ? "border-brand/40" : "border-line"}`}>
+              <li key={assignment.id} className={`flex flex-wrap items-center gap-4 rounded-panel border bg-surface p-4 ${open ? "border-neon/40" : "border-line"}`}>
                 <div aria-hidden className={`grid size-14 shrink-0 place-items-center rounded-control text-center leading-tight ${open ? "bg-brand text-brand-ink" : "bg-hover text-ink"}`}>
                   <span>
                     <span className="block text-[18px] font-semibold">{day.format(date)}</span>

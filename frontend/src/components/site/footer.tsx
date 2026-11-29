@@ -3,14 +3,14 @@ import Link from "next/link";
 import { SITE } from "@/lib/site";
 import { CookieSettingsLink, ThemeSwitch } from "./footer-controls";
 
-const COLUMNS = [
+const FOOTER_COLUMNS = [
   {
     title: "Students",
     links: [
       { href: "/help", label: "Help center" },
       { href: "/system-check", label: "System check" },
-      { href: "/status", label: "Status" },
       { href: "/changelog", label: "Changelog" },
+      { href: "/login", label: "Sign in" },
     ],
   },
   {
@@ -18,7 +18,15 @@ const COLUMNS = [
     links: [
       { href: "/security", label: "Security" },
       { href: "/architecture", label: "Architecture" },
+      { href: "/status", label: "Status" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
       { href: "/about", label: "About" },
+      { href: "/security", label: "Report a vulnerability" },
+      { href: "/about#licensing", label: "Licensing" },
     ],
   },
   {
@@ -28,7 +36,7 @@ const COLUMNS = [
       { href: "/terms", label: "Terms of use" },
     ],
   },
-] as const;
+];
 
 /**
  * The site-wide footer: link columns and the operator line. Compact keeps one
@@ -55,40 +63,27 @@ export function Footer({ compact = false }: { compact?: boolean }) {
     );
   }
 
-  const columns = [
-    ...COLUMNS,
-    {
-      title: "Company",
-      links: [
-        { href: "/security", label: "Report a vulnerability" },
-        { href: "/about", label: "Licensing" },
-      ],
-    },
-  ];
   return (
-    <footer className="relative px-3 pb-3 pt-16 sm:px-4">
-      <div aria-hidden className="pointer-events-none mx-auto h-[300px] max-w-5xl rounded-panel bg-brand/6 blur-[60px]" />
-      <div className="liquid-glass-strong mx-auto -mt-[260px] max-w-6xl overflow-hidden rounded-panel shadow-[var(--shadow-overlay)]">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 p-7 sm:p-10 md:grid-cols-4 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+    <footer className="relative overflow-hidden border-t border-line">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-12 py-16 md:grid-cols-4 lg:grid-cols-[1.7fr_repeat(4,1fr)]">
           <div className="col-span-2 md:col-span-4 lg:col-span-1">
             <Link href="/" className="inline-flex items-center gap-2.5">
               <Image src="/4.png" alt="" width={22} height={22} className="logo-light object-contain" />
               <Image src="/3.png" alt="" width={22} height={22} className="logo-dark object-contain" />
-              <span className="font-mono text-[16px] font-semibold tracking-tight text-ink">AetherCode</span>
+              <span className="text-[18px] font-semibold tracking-[-0.01em] text-ink">AetherCode</span>
             </Link>
-            <p className="mt-4 max-w-[26ch] text-[15px] leading-relaxed text-ink-muted">Let your code do the talking. Calm, fair exams and practice for colleges.</p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link href="/login" className="inline-flex items-center rounded-pill bg-brand px-4 py-2 text-[13.5px] font-medium text-brand-ink transition-opacity hover:opacity-90">
-                Sign in
-              </Link>
-            </div>
+            <p className="mt-4 max-w-[28ch] text-[15px] leading-relaxed text-ink-muted">Calm, fair coding exams and practice for colleges.</p>
+            <Link href="/status" className="mt-7 inline-flex items-center gap-2 rounded-pill border border-line px-3 py-1.5 text-[13px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink">
+              <span aria-hidden className="size-1.5 rounded-full bg-success" /> Service status
+            </Link>
           </div>
-          {columns.map((column) => (
+          {FOOTER_COLUMNS.map((column) => (
             <nav key={column.title} aria-label={column.title}>
-              <p className="font-mono text-[11.5px] uppercase tracking-[0.08em] text-ink-subtle">{column.title}</p>
-              <ul className="mt-4 space-y-2.5 text-[14px]">
+              <p className="text-[14px] font-medium text-ink">{column.title}</p>
+              <ul className="mt-5 space-y-3 text-[14px]">
                 {column.links.map((link) => (
-                  <li key={link.href}>
+                  <li key={link.label}>
                     <Link href={link.href} className="text-ink-muted transition-colors hover:text-ink">
                       {link.label}
                     </Link>
@@ -103,18 +98,47 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             </nav>
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line bg-surface-2 px-7 py-4 text-[12.5px] text-ink-subtle sm:px-10">
-          <p>
-            © {year} {SITE.operatorShort}. {SITE.license}
-          </p>
-          <div className="flex items-center gap-3">
-            <Link href="/status" className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1 text-ink-muted transition-colors hover:text-ink">
-              <span aria-hidden className="size-1.5 rounded-pill bg-success" /> Status
-            </Link>
-            <ThemeSwitch />
-          </div>
-        </div>
+        <p className="border-t border-line py-6 text-[13px] text-ink-subtle">
+          © {year} {SITE.operatorShort}.
+        </p>
       </div>
+      <Wordmark />
     </footer>
+  );
+}
+
+/**
+ * The full lockup, mark and name, across the page's content width, sinking
+ * into the foot of the page: white at the top, gone before its baseline. SVG,
+ * so it is sharp at any width.
+ */
+function Wordmark() {
+  return (
+    <div aria-hidden className="pointer-events-none mx-auto max-w-6xl select-none px-6 pt-6">
+      <svg viewBox="0 0 1104 128" className="block w-full">
+        <defs>
+          <linearGradient id="wordmark-ink" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="132">
+            <stop offset="0" stopColor="var(--ink)" stopOpacity="0.85" />
+            <stop offset="0.55" stopColor="var(--ink)" stopOpacity="0.34" />
+            <stop offset="0.95" stopColor="var(--ink)" stopOpacity="0" />
+          </linearGradient>
+          {/* The logo file is the mark; used as a mask it takes the same fade as the name. */}
+          <mask id="wordmark-mark" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
+            <image href="/3.png" x="-16" y="3" width="160" height="160" />
+          </mask>
+        </defs>
+        <rect width="160" height="160" fill="url(#wordmark-ink)" mask="url(#wordmark-mark)" />
+        <text
+          x="158"
+          y="137"
+          textLength="944"
+          lengthAdjust="spacing"
+          fill="url(#wordmark-ink)"
+          style={{ font: "700 178px var(--font-sans)", letterSpacing: "-0.045em" }}
+        >
+          AetherCode
+        </text>
+      </svg>
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import { ArrowLeft, Buildings } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { type NavGroup } from "@/components/staff/staff-nav";
 import { StaffShell } from "@/components/staff/staff-shell";
+import { brandFor } from "@/lib/server/branding";
 import { requirePlacement } from "@/lib/server/placement";
 
 /** Placement staff console: assigned tracks only (ADR-0089). Setup lives under /admin/placement. */
@@ -50,6 +51,7 @@ export default async function PlacementLayout({ children }: { children: React.Re
       groups={groups}
       home="/placement"
       consoleLabel="Placement"
+      brand={await brandFor(null)}
       college={
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[13px] text-ink">

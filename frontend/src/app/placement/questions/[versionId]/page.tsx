@@ -6,6 +6,7 @@ import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { EditDialog } from "@/components/staff/edit-dialog";
 import { ActionForm } from "@/components/staff/form";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
+import { type PathStep, questionPath } from "@/components/staff/question-wizard/model";
 import { type Step, Stepper } from "@/components/staff/stepper";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ versi
   const byline = authorName(named, version.created_by);
   const filing = categories.length > 0 && (
     <section className={cn(panel, "mt-6")}>
-      <h2 className="mb-4 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Filing</h2>
+      <h2 className="mb-4 text-[12.5px] text-ink-muted">Filing</h2>
       <Organise
         questionId={version.question_id}
         versionId={version.id}
@@ -123,14 +124,16 @@ export default async function QuestionPage({ params }: { params: Promise<{ versi
   const status = checkStatus(checks);
   const limits = `${version.time_limit_ms / 1000} s, ${Math.round(version.memory_limit_kib / 1024)} MB`;
 
-  const steps: Step[] = [
-    { id: "details", label: "Details", note: mcq ? version.difficulty : `${version.difficulty}, ${limits}`, state: "done" },
-    mcq || choice
-      ? { id: "options", label: "Options", note: ready ? "Saved" : "None saved yet", state: ready ? "done" : "current" }
-      : { id: "tests", label: "Test cases", note: ready ? `${version.sample_test_case_count} sample, ${version.hidden_test_case_count} hidden` : "None saved yet", state: ready ? "done" : "current" },
-    ...(choice ? [] : [{ id: "verify", label: "Verify", note: CHECK_NOTE[status], state: !ready ? ("todo" as const) : verified ? ("done" as const) : ("current" as const) }]),
-    { id: "publish", label: "Publish", note: draft ? (blocker ? "Locked until the steps above are done" : "Ready") : "Published", state: !draft ? "done" : blocker ? "locked" : "current" },
-  ];
+  const stepState: Record<PathStep, Pick<Step, "note" | "state">> = {
+    details: { note: mcq ? version.difficulty : `${version.difficulty}, ${limits}`, state: "done" },
+    content: {
+      note: !ready ? "None saved yet" : choice ? "Saved" : `${version.sample_test_case_count} sample, ${version.hidden_test_case_count} hidden`,
+      state: ready ? "done" : "current",
+    },
+    check: { note: CHECK_NOTE[status], state: !ready ? "todo" : verified || !draft ? "done" : "current" },
+    publish: { note: draft ? (blocker ? "After a passing check" : "Ready") : "Published", state: !draft ? "done" : blocker ? "locked" : "current" },
+  };
+  const steps: Step[] = questionPath(choice).map(({ id, label }) => ({ id, label, ...stepState[id] }));
 
   return (
     <div className="animate-enter">
@@ -237,7 +240,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ versi
 
           <div className="min-w-0 space-y-10 xl:col-span-7">
             {!choice && (
-              <Section number={3} title="Verify" note="Write a correct solution. Every test has to pass before this question can be published.">
+              <Section number={3} title="Solutions and check" note="Write a correct solution. Every test has to pass before this question can be published.">
                 {ready ? (
                   <ModelCheckPanel versionId={version.id} languages={languages} supported={version.supported_languages} checks={checks} tests={tests} />
                 ) : (
@@ -255,7 +258,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ versi
       ) : (
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
           <div className={cn(panel)}>
-            <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Statement</h2>
+            <h2 className="mb-3 text-[12.5px] text-ink-muted">Statement</h2>
             <Markdown>{version.prompt_markdown}</Markdown>
           </div>
           <div className={cn(panel, "h-fit")}>

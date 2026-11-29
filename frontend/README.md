@@ -23,23 +23,31 @@ pnpm typecheck && pnpm lint && pnpm build
 
 | Variable | Meaning |
 |---|---|
-| `GATEWAY_URL` | Where the Next.js server reaches the gateway (`http://gateway:8080` in Compose). |
+| `GATEWAY_URL` | Where the Next.js server reaches the gateway (`http://gateway:8080` in Compose). Server calls over the user's request budget wait and retry (ADR-0100). |
 | `QUESTION_INTAKE_URL` | Base URL of the question intake app for staff topic import (ADR-0069), e.g. `http://127.0.0.1:3300`. |
 | `PUBLIC_ORIGIN` | The origin students load the site from. Must equal the gateway's `GATEWAY_SEB_PUBLIC_ORIGIN`. Mutating `/api` requests must carry it as `Origin`. |
-| `BRANDING_FILE` | Optional fallback file when tenant branding tables are empty (ADR-0045, ADR-0059). |
+| `BRANDING_FILE` | Optional fallback file when no branding is saved in the console (ADR-0045, ADR-0098). |
 
 ### Branding
 
-Staff can edit branding under **Branding** in the college workspace (ADR-0059).
-`brandFor` loads `GET /api/tenant/v1/branding` first and falls back to
-`BRANDING_FILE` when the tenant service has no rows.
+Platform administrators edit the platform default and any college under
+**Branding** in the admin console; college administrators edit their own under
+**Branding** in the college workspace (ADR-0059, ADR-0098). Both save to the
+tenant service: an institution name, a mid-tone accent and up to five logos of
+at most 1 MB. The logos and name sit in the centre of the top bar in every shell
+and on the sign-in page. AetherCode's own mark and name stay at the top left, and
+the landing page shows AetherCode only. Logos load from
+`/branding/logo?id=<id>`, which is public and sandboxed.
+
+`brandFor` asks the tenant service first and uses `BRANDING_FILE` only when the
+platform and the college have saved nothing.
 
 `BRANDING_FILE` points at a JSON file; logos are files beside it. The server
 re-reads it when it changes.
 
 ```json
 {
-  "default": { "name": "AetherCode" },
+  "default": { "name": "Sample University" },
   "tenants": {
     "018f4b0d-08f8-7c09-9ba7-efdf9c220001": { "name": "St. Joseph's", "color": "#2563eb", "logo": "sjc.png" }
   }
@@ -51,7 +59,7 @@ that order) replaces the single `logo` when a college has several marks. `color`
 that reads on both the light and the dark canvas (relative luminance 0.12 to
 0.30); a colour outside that range, or a logo name with a path, is dropped
 with a warning in the server log. `logo` is a png, jpg, webp or svg file name
-in the same directory. The sign-in page keeps the AetherCode mark.
+in the same directory. The sign-in page shows the `default` entry in its top bar.
 
 `pnpm build` emits `.next/standalone`; copy `public/` and `.next/static/` beside
 `server.js` and run `node server.js`.
@@ -81,6 +89,16 @@ in the same directory. The sign-in page keeps the AetherCode mark.
   IdP secrets are never committed; the login page shows "Sign in with your
   St. Joseph's account" when SSO is on.
 
+- **Public contacts.** `SECURITY_EMAIL` (one address, or several separated by
+  commas) is shown on `/security` and served in `/.well-known/security.txt`;
+  unset, there is no file. `SUPPORT_EMAIL` and `GRIEVANCE_EMAIL` take one address
+  each and appear on the About, terms and privacy pages.
+
+- **Analytics.** Google Analytics and Umami load only from `ConsentManager`
+  (`src/components/site/consent.tsx`) after the visitor allows analytics, and
+  never on the password reset pages. Do not add another loader or a preconnect to
+  either host.
+
 - **Lists.** Every list page pages with `Pager` (URL `?page=`, server pages) or
   `LocalPager` (client lists, filter first), sized by `paginate` in
   `src/lib/paginate.ts`. Loaders read every record with `fetchAllPages`
@@ -91,7 +109,7 @@ in the same directory. The sign-in page keeps the AetherCode mark.
 
 | Route | Screen |
 |---|---|
-| `/login` | Sign-in by roll number or username (with MFA step) |
+| `/login` | Sign-in by roll number or username |
 | `/account/password` | Change-password gate for issued passwords (ADR-0036) |
 | `/account/security` | TOTP enrolment and recovery codes |
 | `/exam/<exam>` | Safe Exam Browser start page (redirects to assignment) |
@@ -105,13 +123,13 @@ in the same directory. The sign-in page keeps the AetherCode mark.
 | `/student/profile` | Public profile and community links |
 | **Staff** | |
 | `/staff` | Staff landing with recent activity |
-| `/staff/exams` | Exam list, create, duplicate |
-| `/staff/exams/<exam>` | Exam detail: version, items, pools, settings, lockdown, publish |
-| `/staff/exams/<exam>/monitor` | Live monitor with WebSocket updates, announcements, extend time |
-| `/staff/exams/<exam>/results` | Results, CSV export, result release |
+| `/staff/exams` | Exam list; drafts continue their setup, published exams assign batches. `/staff/exams/new` is step one of setup (ADR-0103) |
+| `/staff/exams/<exam>` | Setup in steps (`?step=details`, `questions`, `review`, `students`), then the published exam: assignments, duplicate, try as a student, lockdown. Its pages share one header with tabs |
+| `/staff/exams/<exam>/monitor` | Live monitor with WebSocket updates, announcements, extend time, result release |
+| `/staff/exams/<exam>/results` | Results and CSV export |
 | `/staff/exams/<exam>/similarity` | Similarity report |
 | `/staff/exams/<exam>/similarity/compare` | Side-by-side code compare for a pair |
-| `/staff/questions` | Question bank, authoring, model-solution checks |
+| `/staff/questions` | Question bank, authoring with statement formatting, model-solution checks in every language (ADR-0099) |
 | `/staff/students` | Student roster, bulk import, individual detail |
 | `/staff/roles` | College role management with permission grids |
 | `/staff/calendar` | Exam calendar |

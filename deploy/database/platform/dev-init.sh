@@ -119,8 +119,9 @@ psql --set=ON_ERROR_STOP=1 --dbname="aether_submission" \
 GRANT CONNECT ON DATABASE :"database" TO :"retention_worker";
 SQL
 
-# Platform-stats worker (user) and its reader on notification are separate
-# logins, like the retention workers; grants land in service migrations.
+# Platform statistics (USER_PLATFORM_STATS_ENABLED) has the User service sign in
+# twice more: a worker on its own database and a reader of community profile
+# links on Notification. Grants land in service migrations.
 create_login_role_if_missing "aether_user_platform_stats_worker" "${USERS_DB_PASSWORD:?missing USERS_DB_PASSWORD}"
 create_login_role_if_missing "aether_notification_platform_stats_reader" "${NOTIFICATION_DB_PASSWORD:?missing NOTIFICATION_DB_PASSWORD}"
 psql --set=ON_ERROR_STOP=1 --dbname="aether_users" \

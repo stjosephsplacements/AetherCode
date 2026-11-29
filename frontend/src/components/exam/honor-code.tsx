@@ -4,7 +4,7 @@ import { ShieldCheck } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 
 const PLEDGES = [
   "I'll work alone, without talking to, messaging or sharing code with anyone.",
@@ -96,16 +96,16 @@ export function HonorCode({
               These rules come from the <Link href="/terms#integrity" className="text-ink underline underline-offset-2">terms of use</Link>. Your
               college decides what happens if they&apos;re broken.
             </p>
-          </div>
-          <footer className="flex items-center justify-between gap-3 border-t border-line px-6 py-3.5">
-            <span className="text-[13px] text-ink-subtle">
+            <p className="mt-3 text-[13px] tabular-nums text-ink-subtle">
               {ticked.filter(Boolean).length}/{PLEDGES.length} ticked
-            </span>
+            </p>
+          </div>
+          <DialogFooter>
             <Button type="submit" disabled={!ready}>
               <ShieldCheck />
               I agree, start the exam
             </Button>
-          </footer>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

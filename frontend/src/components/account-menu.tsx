@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretUpDown, Key, Moon, SignOut, Sun } from "@phosphor-icons/react/ssr";
+import { CaretUpDown, Key, Moon, SignOut, Sun, UserCircle } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import { useTransition } from "react";
@@ -13,7 +13,6 @@ export function AccountMenu({ viewer, compact = false }: { viewer: Viewer; compa
   const theme = useTheme();
   const [signingOut, startSignOut] = useTransition();
   const name = viewer.displayName || viewer.username;
-  const initial = (name || "?").charAt(0).toUpperCase();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
@@ -23,8 +22,9 @@ export function AccountMenu({ viewer, compact = false }: { viewer: Viewer; compa
         )}
         aria-label="Account"
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-pill bg-ink text-[13px] font-semibold text-canvas">{initial}</span>
-        {!compact && (
+        {compact ? (
+          <UserCircle aria-hidden className="size-6 text-ink-muted" />
+        ) : (
           <>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-ink">{name}</span>

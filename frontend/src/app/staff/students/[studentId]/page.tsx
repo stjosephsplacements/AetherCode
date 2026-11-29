@@ -1,13 +1,11 @@
-import { ArrowLeft, ArrowSquareOut } from "@phosphor-icons/react/ssr";
+import { Blank, Block } from "@/app/staff/exams/[examId]/exam-blocks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { panel } from "@/app/admin/_dashboard/panel";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { EditDialog } from "@/components/staff/edit-dialog";
-import { EmptyState, LoadError, PageHeader, Section } from "@/components/staff/page-header";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { Badge } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import type { AccountSummary, ProfileLink, Student } from "@/lib/api-types";
 import { listDepartments, departmentLabel } from "@/lib/server/directory";
 import { communityList } from "@/lib/server/community";
@@ -15,7 +13,6 @@ import { describeAccounts } from "@/lib/server/people";
 import { platformStats } from "@/lib/server/platforms";
 import { gateway } from "@/lib/server/gateway";
 import { collegeFor, requireStaff } from "@/lib/server/staff";
-import { cn } from "@/lib/utils";
 import { ActionForm, Field, TextInput } from "@/components/staff/form";
 import { deleteStudent, updateStudent } from "../actions";
 import { StudentActions } from "../panels";
@@ -61,135 +58,110 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
   const dept = deptMap.get(student.college_department_id || "") || "General Engineering";
 
   return (
-    <div className="animate-enter space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="secondary" size="sm" asChild>
-          <Link href="/staff/students" className="gap-1.5">
-            <ArrowLeft className="size-4" />
-            Back to students
+    <div className="animate-enter flex flex-col gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <Link href="/staff/students" className="text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink">
+            Students
           </Link>
-        </Button>
-      </div>
-
-      <PageHeader
-        title={account?.display_name || student.enrollment_number}
-        description={`Roll number: ${student.enrollment_number} · Status: ${student.status}`}
-        actions={
-          <>
-            <EditDialog
-              title="Edit student"
-              description="Name and email belong to the account. The roll number must be unique in this college."
-              fields={[{ name: "enrollment_number", label: "Roll number", value: student.enrollment_number }]}
-              onSave={async (changes) => {
-                "use server";
-                return updateStudent(collegeId, student.id, changes);
-              }}
-            />
-            <ConfirmDelete
-              title={`Delete ${student.enrollment_number}?`}
-              description="The student record is removed. To stop someone signing in without losing anything, turn their account off instead."
-              confirmText={student.enrollment_number}
-              redirectTo="/staff/students"
-              onConfirm={async (reason) => {
-                "use server";
-                return deleteStudent(collegeId, student.id, reason);
-              }}
-            />
-          </>
-        }
-      />
-
-      {/* Main Student Card */}
-      <div className="grid gap-6 sm:grid-cols-3">
-        <div className={cn(panel, "sm:col-span-2 gap-4 p-6")}>
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <h2 className="text-2xl font-bold text-ink">{account?.display_name || "Enrolled Student"}</h2>
-              <p className="text-sm font-medium text-brand">{dept}</p>
-            </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-3">
+            <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink [overflow-wrap:anywhere]">{account?.display_name || student.enrollment_number}</h1>
             <Badge tone={student.status === "active" ? "success" : "danger"}>{student.status}</Badge>
           </div>
-
-          <div className="grid grid-cols-2 gap-4 border-t border-line pt-4 text-xs">
-            <div>
-              <span className="mb-0.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Username</span>
-              <span className="font-mono font-medium text-ink">{account?.username || student.enrollment_number}</span>
-            </div>
-            <div>
-              <span className="mb-0.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Email</span>
-              <span className="font-medium text-ink">{account?.email || "Not specified"}</span>
-            </div>
-            <div>
-              <span className="mb-0.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Enrollment / Roll No</span>
-              <span className="font-mono font-medium text-ink">{student.enrollment_number}</span>
-            </div>
-            <div>
-              <span className="mb-0.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Principal ID</span>
-              <span className="font-mono text-[11px] text-ink-muted">{student.principal_id.slice(0, 18)}...</span>
-            </div>
-          </div>
+          <p className="text-[13px] text-ink-muted">
+            {student.enrollment_number}, {dept}
+          </p>
         </div>
-
-        {/* Account actions */}
-        <div className={cn(panel, "gap-4 p-6")}>
-          <h3 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Account administration</h3>
-          <p className="text-xs text-ink-muted">Reset passwords or enable/disable account sign-in access.</p>
-          <StudentActions principalId={student.principal_id} username={account?.username || student.enrollment_number} collegeId={collegeId} status={account?.status ?? student.status} />
+        <div className="flex flex-wrap items-center gap-2">
+          <EditDialog
+            title="Edit student"
+            description="Name and email belong to the account. The roll number must be unique in this college."
+            fields={[{ name: "enrollment_number", label: "Roll number", value: student.enrollment_number }]}
+            onSave={async (changes) => {
+              "use server";
+              return updateStudent(collegeId, student.id, changes);
+            }}
+          />
+          <ConfirmDelete
+            title={`Delete ${student.enrollment_number}?`}
+            description="The student record is removed. To stop someone signing in without losing anything, turn their account off instead."
+            confirmText={student.enrollment_number}
+            redirectTo="/staff/students"
+            onConfirm={async (reason) => {
+              "use server";
+              return deleteStudent(collegeId, student.id, reason);
+            }}
+          />
         </div>
-      </div>
+      </header>
 
-
-      <Section title="Talent card" description="Issue a signed card a recruiter can verify at /talent/… (requires VIEW_STUDENT_PII).">
-        <div className={cn(panel)}>
-          <ActionForm action={issueTalentCard} submitLabel="Issue talent card">
-            <input type="hidden" name="student_id" value={studentId} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Display name" htmlFor="tc-name">
-                <TextInput id="tc-name" name="display_name" defaultValue={account?.display_name ?? ""} />
-              </Field>
-              <Field label="Roll number" htmlFor="tc-roll">
-                <TextInput id="tc-roll" name="roll_number" defaultValue={student.enrollment_number} />
-              </Field>
-              <Field label="College" htmlFor="tc-college">
-                <TextInput id="tc-college" name="college" defaultValue={staff.tenants.find((college) => college.id === collegeId)?.display_name ?? ""} />
-              </Field>
-              <Field label="Department" htmlFor="tc-dept">
-                <TextInput id="tc-dept" name="department" defaultValue={dept} />
-              </Field>
-            </div>
-          </ActionForm>
-        </div>
-      </Section>
-
-      {/* Competitive Profiles */}
-      <Section title="Linked Coding Profiles" description="External platforms linked by the student.">
-        {stats.length === 0 ? (
-          <EmptyState>No external coding profiles linked yet.</EmptyState>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {stats.map((stat) => (
-              <div key={stat.platform} className={cn(panel, "bg-canvas/30 p-4")}>
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm capitalize text-ink">{stat.platform}</span>
-                  <a href={stat.url} target="_blank" rel="noopener noreferrer" className="text-xs text-brand hover:underline inline-flex items-center gap-1">
-                    {stat.handle}
-                    <ArrowSquareOut className="size-3" />
-                  </a>
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Block
+            title="Account"
+            note="Reset the password or turn sign-in on and off."
+            actions={<StudentActions principalId={student.principal_id} username={account?.username || student.enrollment_number} collegeId={collegeId} status={account?.status ?? student.status} />}
+          >
+            <dl className="divide-y divide-line border-t border-line">
+              {[
+                ["Username", account?.username || student.enrollment_number],
+                ["Email", account?.email || "Not specified"],
+                ["Roll number", student.enrollment_number],
+                ["Department", dept],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 px-6 py-3">
+                  <dt className="text-[12.5px] text-ink-muted">{label}</dt>
+                  <dd className="text-sm text-ink [overflow-wrap:anywhere]">{value}</dd>
                 </div>
-                {stat.lines && stat.lines.length > 0 ? (
-                  <ul className="mt-2 space-y-0.5 text-xs text-ink-muted">
-                    {stat.lines.map((l) => (
-                      <li key={l}>{l}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-1 text-xs text-ink-muted">Profile connected</p>
-                )}
+              ))}
+            </dl>
+          </Block>
+
+          <Block title="Coding profiles" note="External platforms the student has linked.">
+            {stats.length === 0 ? (
+              <Blank title="Nothing linked yet." className="border-t border-line">
+                Students link their handles from their own profile.
+              </Blank>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
+                {stats.map((stat) => (
+                  <li key={stat.platform} className="px-6 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold capitalize text-ink">{stat.platform}</span>
+                      <a href={stat.url} target="_blank" rel="noopener noreferrer" className="truncate text-[12.5px] text-ink underline underline-offset-4">
+                        {stat.handle}
+                      </a>
+                    </div>
+                    <p className="mt-1 text-[12px] text-ink-muted">{stat.lines && stat.lines.length > 0 ? stat.lines.join(", ") : "Profile linked"}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Block>
+        </div>
+
+        <Block title="Talent card" note="Issue a signed card a recruiter can verify online. Needs permission to see student personal data.">
+          <div className="border-t border-line px-6 py-5">
+            <ActionForm action={issueTalentCard} submitLabel="Issue talent card">
+              <input type="hidden" name="student_id" value={studentId} />
+              <div className="grid gap-3">
+                <Field label="Display name" htmlFor="tc-name">
+                  <TextInput id="tc-name" name="display_name" defaultValue={account?.display_name ?? ""} />
+                </Field>
+                <Field label="Roll number" htmlFor="tc-roll">
+                  <TextInput id="tc-roll" name="roll_number" defaultValue={student.enrollment_number} />
+                </Field>
+                <Field label="College" htmlFor="tc-college">
+                  <TextInput id="tc-college" name="college" defaultValue={staff.tenants.find((college) => college.id === collegeId)?.display_name ?? ""} />
+                </Field>
+                <Field label="Department" htmlFor="tc-dept">
+                  <TextInput id="tc-dept" name="department" defaultValue={dept} />
+                </Field>
               </div>
-            ))}
+            </ActionForm>
           </div>
-        )}
-      </Section>
+        </Block>
+      </div>
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import type { Icon } from "@phosphor-icons/react";
-import { Broadcast, Cube, Door, Lock, Package, Rocket, ShieldCheck } from "@phosphor-icons/react/ssr";
+import { ArrowRight, Broadcast, Door, Lock, Package, Rocket, ShieldCheck } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Scene } from "@/components/site/artwork";
+import { Eyebrow, Frame, Rule } from "@/components/site/landing-bits";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Architecture",
@@ -22,38 +25,39 @@ const SERVICES = [
   ["analytics", "Results, reports"],
 ] as const;
 
-function Node({ title, children, tone = "plain", mono }: { title: string; children?: ReactNode; tone?: "plain" | "dark" | "accent"; mono?: string }) {
-  const tones = {
-    plain: "border-line bg-surface",
-    dark: "border-transparent bg-[#0f0b1e] text-[#f3eeff]",
-    accent: "border-brand/30 bg-brand-soft",
-  };
-  const dark = tone === "dark";
+/** One box in the diagram; the brand tint marks the parts that guard the way in and the code. */
+function Node({ title, children, strong, note }: { title: string; children: ReactNode; strong?: boolean; note?: string }) {
   return (
-    <div className={`rounded-surface border px-4 py-3.5 shadow-[var(--shadow-hairline)] ${tones[tone]}`}>
-      <p className={`text-[14.5px] font-semibold ${dark ? "" : "text-ink"}`}>{title}</p>
-      {children && <p className={`mt-1 text-[12.5px] leading-snug ${dark ? "text-[#a89fc4]" : "text-ink-muted"}`}>{children}</p>}
-      {mono && <p className="mt-2 inline-block rounded-pill bg-hover px-2 py-0.5 font-mono text-[10.5px] text-ink-subtle">{mono}</p>}
+    <div className={cn("flex h-full flex-col rounded-control border px-4 py-3.5", strong ? "border-brand/50 bg-brand-soft" : "border-line bg-canvas")}>
+      <p className="text-[15px] font-medium text-ink">{title}</p>
+      <p className="mt-1 text-[13px] leading-snug text-ink-muted">{children}</p>
+      {note && <p className="mt-3 w-fit rounded-chip border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-ink-subtle">{note}</p>}
     </div>
   );
 }
 
-/** One labelled band of the diagram. */
-function Layer({ label, children }: { label: string; children: ReactNode }) {
+/** One band of the diagram: its name on the left, its boxes on the right. */
+function Layer({ label, line, children }: { label: string; line: string; children: ReactNode }) {
   return (
-    <div className="rounded-surface border border-line bg-surface-2 p-3 sm:p-4">
-      <p className="mb-3 px-1 font-mono text-[11.5px] uppercase tracking-[0.08em] text-ink-subtle">{label}</p>
-      {children}
+    <div className="grid gap-x-10 gap-y-3 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="lg:pt-5">
+        <p className="heading text-[1.6rem] leading-tight text-ink">{label}</p>
+        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-subtle">{line}</p>
+      </div>
+      <div className="rounded-panel border border-line bg-surface p-3 sm:p-4">{children}</div>
     </div>
   );
 }
 
-function Link2({ label }: { label: string }) {
+/** How one band reaches the next. */
+function Connector({ label }: { label: string }) {
   return (
-    <div aria-hidden className="flex flex-col items-center py-1.5">
-      <span className="h-4 w-px bg-line-strong" />
-      <span className="rounded-pill border border-line bg-surface px-3 py-0.5 font-mono text-[11px] text-ink-muted">{label}</span>
-      <span className="h-4 w-px bg-line-strong" />
+    <div className="grid gap-x-10 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="flex flex-col items-center py-1 lg:col-start-2">
+        <span className="h-5 w-px bg-gradient-to-b from-line to-brand" />
+        <span className="rounded-pill border border-brand/40 px-3 py-1 font-mono text-[11.5px] text-ink-muted">{label}</span>
+        <span className="h-5 w-px bg-gradient-to-b from-brand to-line" />
+      </div>
     </div>
   );
 }
@@ -98,86 +102,139 @@ const PRINCIPLES: { icon: Icon; title: string; body: string }[] = [
   },
 ];
 
+const heading = "heading text-[2.2rem] leading-[1.08] sm:text-[3rem]";
+
 export default function ArchitecturePage() {
   return (
-    <div className="mx-auto max-w-6xl px-6 pb-24 pt-12 sm:pt-16">
-      <header className="mx-auto max-w-[46rem] text-center">
-        <p className="mx-auto inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1 font-mono text-[12px] text-ink-muted">
-          <Cube className="size-3.5 text-brand" /> Architecture
-        </p>
-        <h1 className="display mt-5 text-[2.6rem] text-ink sm:text-[3.4rem]">How AetherCode is built</h1>
-        <p className="mt-5 text-[16px] leading-[1.7] text-ink-muted">
-          For colleges and recruiters deciding whether to trust it with their exams. The full design, with the reasoning behind each
-          decision, is available to licensed colleges on request.
-        </p>
-      </header>
+    <div className="relative">
+      <Frame />
 
-      <dl data-reveal className="mt-12 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {FACTS.map(([value, label]) => (
-          <div key={label} className="rounded-surface border border-line bg-surface p-5 shadow-[var(--shadow-hairline)]">
-            <dt className="font-mono text-[1.9rem] font-semibold leading-none text-ink">{value}</dt>
-            <dd className="mt-2 text-[13px] leading-snug text-ink-muted">{label}</dd>
+      <section className="py-6 sm:py-10">
+        <Scene slot="architecture" words="right" priority>
+          <h1 className="heading text-[2.8rem] leading-[1.04] sm:text-[4rem]">
+            <span className="block text-ink">How it is built.</span>
+            <span className="block text-ink-subtle">One door in.</span>
+          </h1>
+          <p className="mt-6 max-w-[44ch] text-[16px] leading-[1.75] text-ink-muted">
+            For colleges and recruiters deciding whether to trust AetherCode with their exams. The full design, with the reasoning
+            behind each decision, is available to licensed colleges on request.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3 text-[15px] font-medium">
+            <a href="#diagram" className="rounded-control bg-ink px-5 py-2.5 text-canvas transition-opacity hover:opacity-85">
+              See the diagram
+            </a>
+            <Link href="/security" className="rounded-control border border-line-strong px-5 py-2.5 text-ink transition-colors hover:bg-hover">
+              Security
+            </Link>
+          </div>
+        </Scene>
+      </section>
+
+      <Rule />
+      <dl className="mx-auto grid max-w-6xl grid-cols-2 lg:grid-cols-4">
+        {FACTS.map(([value, label], index) => (
+          <div
+            key={label}
+            className={cn("flex flex-col-reverse justify-end gap-2 px-6 py-10", index % 2 === 1 && "border-l border-line", index > 1 && "border-t border-line lg:border-t-0", index > 0 && "lg:border-l lg:border-line")}
+          >
+            <dt className="text-[14.5px] leading-snug text-ink-subtle">{label}</dt>
+            <dd className="heading text-[3.2rem] leading-none text-ink">{value}</dd>
           </div>
         ))}
       </dl>
+      <Rule />
 
-      <figure data-reveal className="mt-10 rounded-panel border border-line bg-surface p-3 shadow-[var(--shadow-panel)] sm:p-6">
-        <figcaption className="sr-only">
-          Students and staff use the web app, which calls the gateway. The gateway routes to nine services, each with its own database.
-          The submission service sends code to the judge, which runs it in the sandboxed execution engine.
-        </figcaption>
-        <div aria-hidden className="mx-auto max-w-4xl">
-          <Layer label="People">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Node title="Students">Exams, practice, results</Node>
-              <Node title="Staff">Authoring, monitoring, grading</Node>
+      <section id="diagram" className="scroll-mt-16 py-16 sm:py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <Eyebrow>The whole system</Eyebrow>
+          <h2 className={cn(heading, "mt-5")}>
+            <span className="block text-ink">From a student&apos;s screen</span>
+            <span className="block text-ink-subtle">to the sandbox and back.</span>
+          </h2>
+          <figure className="mt-12">
+            <figcaption className="sr-only">
+              Students and staff use the web app, which calls the gateway. The gateway routes to nine services, each with its own
+              database. The submission service sends code to the judge, which runs it in the sandboxed execution engine.
+            </figcaption>
+            <div data-reveal>
+              <Layer label="People" line="Everyone comes in through the same site.">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Node title="Students">Exams, practice, results</Node>
+                  <Node title="Staff">Authoring, monitoring, grading</Node>
+                </div>
+              </Layer>
             </div>
-          </Layer>
-          <Link2 label="HTTPS" />
-          <Layer label="Edge">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Node title="Web app" tone="dark">Next.js, server-rendered. Holds no data of its own.</Node>
-              <Node title="Gateway" tone="accent">Sessions, rate limits, Safe Exam Browser key checks, lab network rules</Node>
+            <Connector label="HTTPS" />
+            <div data-reveal>
+              <Layer label="Edge" line="The only part a browser ever reaches.">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Node title="Web app">Next.js, server-rendered. Holds no data of its own.</Node>
+                  <Node title="Gateway" strong>
+                    Sessions, rate limits, Safe Exam Browser key checks, lab network rules
+                  </Node>
+                </div>
+              </Layer>
             </div>
-          </Layer>
-          <Link2 label="mutual TLS" />
-          <Layer label="Services">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {SERVICES.map(([name, purpose]) => (
-                <Node key={name} title={name} mono="PostgreSQL + RLS">{purpose}</Node>
-              ))}
+            <Connector label="mutual TLS" />
+            <div data-reveal>
+              <Layer label="Services" line="Nine of them, none able to read another's data.">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {SERVICES.map(([name, purpose]) => (
+                    <Node key={name} title={name} note="PostgreSQL + RLS">
+                      {purpose}
+                    </Node>
+                  ))}
+                </div>
+                <div className="mt-3 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+                  <Node title="NATS JetStream">Events between services</Node>
+                  <Node title="MinIO">Encrypted files and exports</Node>
+                </div>
+              </Layer>
             </div>
-          </Layer>
-          <Link2 label="submission queues code" />
-          <Layer label="Execution">
-            <div className="grid gap-3 sm:grid-cols-[1fr_1.2fr]">
-              <Node title="Judge">Own database and queue, retries, weighted scoring</Node>
-              <Node title="Execution engine" tone="dark">Sandboxed runs: no network, hard CPU, memory and time limits</Node>
+            <Connector label="submission queues code" />
+            <div data-reveal>
+              <Layer label="Execution" line="Where untrusted code runs, boxed in.">
+                <div className="grid gap-3 sm:grid-cols-[1fr_1.2fr]">
+                  <Node title="Judge">Own database and queue, retries, weighted scoring</Node>
+                  <Node title="Execution engine" strong>
+                    Sandboxed runs: no network, hard CPU, memory and time limits
+                  </Node>
+                </div>
+              </Layer>
             </div>
-          </Layer>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Node title="NATS JetStream">Events between services</Node>
-            <Node title="MinIO">Encrypted files and exports</Node>
-          </div>
+          </figure>
         </div>
-      </figure>
+      </section>
 
-      <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {PRINCIPLES.map(({ icon: Icon, title, body }, index) => (
-          <section key={title} data-reveal className="rounded-surface border border-line bg-surface p-6 shadow-[var(--shadow-hairline)] transition-shadow hover:shadow-[var(--shadow-panel)]">
-            <div className="flex items-center justify-between">
-              <span className="grid size-10 place-items-center rounded-pill bg-brand-soft text-brand"><Icon className="size-[18px]" /></span>
-              <span aria-hidden className="font-mono text-[12px] text-ink-subtle">{String(index + 1).padStart(2, "0")}</span>
-            </div>
-            <h2 className="mt-5 text-[1.15rem] font-semibold leading-snug text-ink">{title}</h2>
-            <p className="mt-2 text-[14.5px] leading-relaxed text-ink-muted">{body}</p>
-          </section>
-        ))}
-      </div>
+      <Rule />
 
-      <p className="mt-14 text-center text-[15px] text-ink-muted">
-        Security details and how to report an issue are on the <Link href="/security" className="text-ink underline underline-offset-2">security page</Link>.
-      </p>
+      <section className="py-16 sm:py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <Eyebrow>The decisions behind it</Eyebrow>
+          <h2 className={cn(heading, "mt-5")}>
+            <span className="block text-ink">Six rules</span>
+            <span className="block text-ink-subtle">the design keeps.</span>
+          </h2>
+          <div data-reveal className="mt-12 grid gap-px overflow-hidden rounded-panel border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+            {PRINCIPLES.map(({ icon: Icon, title, body }) => (
+              <article key={title} className="bg-surface p-8">
+                <Icon aria-hidden className="size-7 text-brand" />
+                <h3 className="mt-8 text-[1.2rem] font-medium leading-snug tracking-[-0.01em] text-ink">{title}</h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-ink-muted">{body}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14.5px] text-ink-muted">
+            How to report a weakness is on the security page.
+            <Link href="/security" className="group inline-flex items-center gap-1.5 font-medium text-ink hover:text-brand">
+              Security <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            <Link href="/status" className="group inline-flex items-center gap-1.5 font-medium text-ink hover:text-brand">
+              Service status <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </p>
+        </div>
+      </section>
     </div>
   );
 }

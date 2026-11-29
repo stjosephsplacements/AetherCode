@@ -190,8 +190,10 @@ func parseAssignmentSnapshot(event messaging.Event) (assignmentSnapshot, error) 
 	}
 	seenItems := make(map[string]struct{}, len(payload.Items))
 	for _, item := range payload.Items {
-		if !validUUID(item.ExamItemID) || strings.TrimSpace(item.EvaluationBundleObjectKey) == "" ||
-			len(item.EvaluationBundleObjectKey) > 1024 || !checksum(item.EvaluationBundleChecksum) {
+		// A multiple-choice item is graded without a bundle.
+		multipleChoice := item.Kind != nil && *item.Kind == "mcq"
+		if !validUUID(item.ExamItemID) || (!multipleChoice && (strings.TrimSpace(item.EvaluationBundleObjectKey) == "" ||
+			len(item.EvaluationBundleObjectKey) > 1024 || !checksum(item.EvaluationBundleChecksum))) {
 			return assignmentSnapshot{}, fmt.Errorf("assessment snapshot evaluation item is invalid")
 		}
 		if _, exists := seenItems[item.ExamItemID]; exists {

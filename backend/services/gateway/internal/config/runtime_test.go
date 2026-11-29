@@ -132,6 +132,7 @@ func TestLoadRealtime(t *testing.T) {
 		"origin with a path":          {"GATEWAY_REALTIME_ORIGINS", "https://exam.example.edu/app"},
 		"description of no upstream":  {"GATEWAY_SERVICE_DESCRIPTIONS", `{"billing":"Payments"}`},
 		"health interval under a sec": {"GATEWAY_REALTIME_HEALTH_INTERVAL", "100ms"},
+		"public status not on or off": {"GATEWAY_PUBLIC_STATUS", "true"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(env[0], env[1])
@@ -140,6 +141,15 @@ func TestLoadRealtime(t *testing.T) {
 			}
 		})
 	}
+
+	if realtime.PublicStatus {
+		t.Fatal("public status must be off unless it is turned on")
+	}
+	t.Setenv("GATEWAY_PUBLIC_STATUS", "on")
+	if enabled, err := loadRealtime(upstreams); err != nil || !enabled.PublicStatus {
+		t.Fatalf("public status = %+v, err = %v", enabled, err)
+	}
+	t.Setenv("GATEWAY_PUBLIC_STATUS", "off")
 
 	t.Setenv("GATEWAY_SERVICE_DESCRIPTIONS", "")
 	if _, err := loadRealtime(map[string]*url.URL{"analytics": {Scheme: "http", Host: "analytics.internal"}}); err == nil {

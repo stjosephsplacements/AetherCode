@@ -3,10 +3,14 @@ package httpadapter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	apperrors "github.com/stjosephsplacements/AetherCode/libs/pkg/errors"
+	"github.com/stjosephsplacements/AetherCode/services/tenant/internal/domain/branding"
 )
 
 func TestDecodeBrandingBody(t *testing.T) {
@@ -22,8 +26,13 @@ func TestDecodeBrandingBody(t *testing.T) {
 func TestOptionalTenantQuery(t *testing.T) {
 	t.Parallel()
 	request := httptest.NewRequest(http.MethodGet, "/v1/branding", nil)
-	if _, err := optionalTenantQuery(request); err != nil {
-		t.Fatalf("empty tenant query: %v", err)
+	if id, err := optionalTenantQuery(request); err != nil || id != nil {
+		t.Fatalf("empty tenant query: %v %v", id, err)
+	}
+	const college = "018f4b0d-08f8-7c09-9ba7-efdf9c220001"
+	request = httptest.NewRequest(http.MethodGet, "/v1/branding?tenant_id="+college, nil)
+	if id, err := optionalTenantQuery(request); err != nil || id == nil || *id != college {
+		t.Fatalf("valid tenant query: %v %v", id, err)
 	}
 	request = httptest.NewRequest(http.MethodGet, "/v1/branding?tenant_id=not-a-uuid", nil)
 	if _, err := optionalTenantQuery(request); err == nil {
@@ -31,48 +40,36 @@ func TestOptionalTenantQuery(t *testing.T) {
 	}
 }
 
-func TestBrandingMultipartSizeGuard(t *testing.T) {
+func TestReadLogoUpload(t *testing.T) {
 	t.Parallel()
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-	part, err := writer.CreateFormFile("logo", "logo.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := part.Write(bytes.Repeat([]byte{'a'}, (1<<20)+1)); err != nil {
-		t.Fatal(err)
-	}
-	writer.Close()
-	request := httptest.NewRequest(http.MethodPost, "/v1/branding/platform/logos", body)
-	request.Header.Set("Content-Type", writer.FormDataContentType())
-	if err := request.ParseMultipartForm((1 << 20) + (1 << 10)); err != nil {
-		t.Fatal(err)
-	}
-	file, _, err := request.FormFile("logo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	data, err := ioReadAllLimit(file, (1<<20)+1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(data) <= (1 << 20) {
-		t.Fatal("expected oversized logo payload")
-	}
-}
-
-func ioReadAllLimit(reader interface{ Read([]byte) (int, error) }, limit int) ([]byte, error) {
-	buf := make([]byte, 0, 512)
-	for len(buf) < limit+1 {
-		chunk := make([]byte, 512)
-		n, err := reader.Read(chunk)
-		buf = append(buf, chunk[:n]...)
+	upload := func(size int) (int, error) {
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, err := writer.CreateFormFile("logo", "logo.png")
 		if err != nil {
-			break
+			t.Fatal(err)
+		}
+		if _, err := part.Write(bytes.Repeat([]byte{'a'}, size)); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/v1/branding/platform/logos", body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		data, _, err := readLogoUpload(httptest.NewRecorder(), request)
+		return len(data), err
+	}
+	if size, err := upload(branding.MaxLogoBytes); err != nil || size != branding.MaxLogoBytes {
+		t.Fatalf("a logo at the limit: %d %v", size, err)
+	}
+	for _, size := range []int{branding.MaxLogoBytes + 1, 2 * branding.MaxLogoBytes} {
+		_, err := upload(size)
+		var refused *apperrors.Error
+		if !errors.As(err, &refused) || refused.Code != apperrors.CodeInvalidArgument {
+			t.Fatalf("%d bytes: %v", size, err)
 		}
 	}
-	return buf, nil
 }
 
 func TestBrandingPayloadJSON(t *testing.T) {

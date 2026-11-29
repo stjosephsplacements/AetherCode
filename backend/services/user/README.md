@@ -175,8 +175,7 @@ college. `users.role_assignments.role_id` is filled by the backfill. The Go side
 `role_overwrites` belong to college administrators and to custom roles that hold the flag. The database
 enforces the hierarchy (a role must rank below the acting member's highest role), the grant ceiling (no
 permissions the actor lacks, unless administrator) and managed-role immutability in triggers that apply to
-the application role. A custom role is assigned with `role_name: custom` and a `role_id`. Elevated flags
-will additionally need recent MFA once identity carries `mfa_verified_at`.
+the application role. A custom role is assigned with `role_name: custom` and a `role_id`.
 
 ### Decision model
 
@@ -244,3 +243,14 @@ when policy rows change. Run with
 `make migrate SVC=user DIR=up`; integration coverage must include both
 affiliations, placement revocation, revision lag denial, and duplicate-event
 idempotency, plus the full-manifest bootstrap/resync path.
+
+`000063_restore_student_visibility` restores the 000044 rules that 000056
+undid: a platform grant sees every college, a department user or mentor only the
+students of the signed context's nodes, and a grant without its applied
+revision snapshot nobody. Placement officers still see their track and the
+unplaced pool. Function only, no data change.
+
+`000064_grant_role_flag_bits` lets the application role execute
+`users.flag_bits`. 000039 revoked it from everyone and nothing granted it back,
+so creating or editing a college role and putting an overwrite failed with a
+permission error. Grant only, no data change.

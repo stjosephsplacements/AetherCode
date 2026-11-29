@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Frame } from "@/components/site/landing-bits";
 import { ReleaseList } from "./release-list";
 
 export const metadata: Metadata = {
@@ -9,14 +10,16 @@ export const metadata: Metadata = {
 
 export default function ChangelogPage() {
   return (
-    <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
-      <h1 className="display text-[2.6rem] text-ink sm:text-[3.4rem]">Changelog</h1>
-      <p className="mt-5 max-w-[46ch] text-[16px] leading-relaxed text-ink-muted">
-        What changed, and when.
-      </p>
-      <div className="mt-10">
-        <ReleaseList />
-      </div>
+    <div className="relative">
+      <Frame />
+      <ReleaseList
+        intro={
+          <h1 className="heading text-[2.8rem] leading-[1.04] sm:text-[4rem]">
+            <span className="block text-ink">Changelog.</span>
+            <span className="block text-ink-subtle">What changed, and when.</span>
+          </h1>
+        }
+      />
     </div>
   );
 }

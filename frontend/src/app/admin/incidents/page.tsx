@@ -1,19 +1,26 @@
-import { CheckCircle, Warning, WarningCircle } from "@phosphor-icons/react/ssr";
+import { CaretRight, Warning, WarningCircle } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { card, CardHead, CohortBar, plural, SEGMENTS, ServiceList } from "@/app/admin/_dashboard/blocks";
 import { CollegeLink } from "@/components/college-link";
-import { EmptyState, LoadError, PageHeader } from "@/components/staff/page-header";
-import { Badge } from "@/components/ui/card";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { LiveRefresh } from "@/lib/client/realtime";
-import { loadIncidents } from "@/lib/server/incidents";
+import { type Incident, loadIncidents } from "@/lib/server/incidents";
 import { requireAdmin } from "@/lib/server/staff";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime, formatTime } from "@/lib/utils";
 import { ExamControls } from "./controls";
 
 export const metadata: Metadata = { title: "Incidents" };
 
-const age = (iso: string | null) => (iso ? `${Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))} s` : "—");
+/** How long the oldest job has waited. */
+function age(iso: string | null) {
+  if (!iso) return "–";
+  const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  return seconds < 120 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+}
+
+const examHref = (collegeId: string, examId: string, page = "") =>
+  `/admin/open?college=${collegeId}&next=${encodeURIComponent(`/staff/exams/${examId}${page}`)}`;
 
 export default async function IncidentsPage() {
   const staff = await requireAdmin();
@@ -29,258 +36,219 @@ export default async function IncidentsPage() {
     );
   }
 
+  const open = board.incidents.length;
   const critical = board.incidents.filter((incident) => incident.severity === "critical").length;
-  const soft = board.incidents.length - critical;
+  const warnings = open - critical;
   const services = board.health?.services ?? [];
   const ready = services.filter((service) => service.ready).length;
-  const writing = board.liveExams.reduce((sum, exam) => sum + exam.inProgress, 0);
-  const handedIn = board.liveExams.reduce((sum, exam) => sum + exam.handedIn, 0);
-  const waiting = board.liveExams.reduce((sum, exam) => sum + exam.notStarted, 0);
-  const flags = board.liveExams.reduce((sum, exam) => sum + exam.flags, 0);
-  const queued = board.queues.reduce((sum, { queue }) => sum + (queue ? queue.evaluations.queued + queue.runs.queued : 0), 0);
-  const dispatched = board.queues.reduce((sum, { queue }) => sum + (queue ? queue.evaluations.dispatched + queue.runs.dispatched : 0), 0);
-  const failedHour = board.queues.reduce((sum, { queue }) => sum + (queue?.evaluations.failed_last_hour ?? 0), 0);
-  const gradedHour = board.queues.reduce((sum, { queue }) => sum + (queue?.evaluations.completed_last_hour ?? 0), 0);
-  const assigned = writing + handedIn + waiting;
-  const open = board.incidents.length;
+  const sum = (key: "inProgress" | "handedIn" | "notStarted" | "flags") => board.liveExams.reduce((total, exam) => total + exam[key], 0);
+  const writing = sum("inProgress");
+  const flags = sum("flags");
+  const queued = board.queues.reduce((total, { queue }) => total + (queue ? queue.evaluations.queued + queue.runs.queued : 0), 0);
+  const dispatched = board.queues.reduce((total, { queue }) => total + (queue ? queue.evaluations.dispatched + queue.runs.dispatched : 0), 0);
+  const failed = board.queues.reduce((total, { queue }) => total + (queue?.evaluations.failed_last_hour ?? 0), 0);
+  const graded = board.queues.reduce((total, { queue }) => total + (queue?.evaluations.completed_last_hour ?? 0), 0);
+  const upcoming = board.exams
+    .flatMap(({ exam, version, college }) =>
+      version?.status === "published" && Date.parse(version.opens_at) > Date.parse(board.checkedAt) ? [{ exam, version, college }] : [],
+    )
+    .sort((a, b) => Date.parse(a.version.opens_at) - Date.parse(b.version.opens_at))[0];
+
+  const figures = [
+    { label: "Writing now", value: writing, note: board.liveExams.length ? plural(board.liveExams.length, "open exam") : "No exam open" },
+    { label: "Waiting for the judge", value: queued, note: dispatched ? `${dispatched} with the judge` : "Nothing dispatched" },
+    { label: "Graded in the last hour", value: graded, note: failed ? `${failed} failed` : "No failures", alert: failed > 0 },
+    { label: "Flags in open exams", value: flags, note: flags ? "Review in the exam monitor" : "None raised" },
+  ];
 
   return (
-    <div className="animate-enter space-y-6">
+    // Edge to edge, like the Overview; each card is as tall as what it holds.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
       <LiveRefresh topics={["grading", "attempts"]} fallbackSeconds={15} />
-      <PageHeader
-        title="Incidents"
-        description={
-          open === 0
-            ? `All clear · ${ready}/${services.length || 0} services ready · ${writing} writing · ${queued} queued. Updates while this page is open.`
-            : `${open} open${critical ? ` · ${critical} critical` : ""}${soft ? ` · ${soft} warning` : ""} · ${writing} writing · ${queued} queued. Updates while this page is open.`
-        }
-        actions={
-          open === 0 ? (
-            <Badge tone="success">All clear</Badge>
-          ) : (
-            <Badge tone={critical ? "danger" : "warning"}>
-              {open} open{critical ? `, ${critical} critical` : ""}
-            </Badge>
-          )
-        }
-      />
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Incidents</h1>
+          <p className="text-[13px] text-ink-muted">Problems across every college, and the controls for open exams.</p>
+        </div>
+        <p className="text-[12.5px] tabular-nums text-ink-subtle">
+          Checked {formatTime(board.checkedAt)}. Updates while this page is open.
+        </p>
+      </header>
 
-      {/* Focal: calm or incident list */}
-      <section aria-label="Incident board" className={cn(panel)}>
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{open === 0 ? "All clear" : "Attention needed"}</h2>
-          <p className="font-mono text-[12px] tabular-nums text-ink-muted">
-            {ready}/{services.length || 0} services ready
+      <section aria-label="Platform state" className={cn(card, "overflow-hidden")}>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", critical ? "bg-danger" : open ? "bg-warning" : "bg-success")} />
+            <h2 className="font-[family-name:var(--font-display-serif)] text-[1.75rem] leading-tight text-ink">
+              {open === 0 ? "All clear." : `${plural(open, "thing")} ${open === 1 ? "needs" : "need"} attention.`}
+            </h2>
+          </div>
+          <p className="text-[13px] tabular-nums text-ink-muted">
+            {critical > 0 && <span className="text-danger">{critical} critical · </span>}
+            {warnings > 0 && <span className="text-warning">{plural(warnings, "warning")} · </span>}
+            {board.health ? `${ready} of ${services.length} services ready` : "Service health unknown"}
           </p>
         </div>
 
-        {open === 0 ? (
-          <div className="mt-4 flex items-start gap-3">
-            <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-control bg-success/15 text-success">
-              <CheckCircle className="size-4" weight="fill" />
-            </span>
-            <p className="text-[13.5px] leading-relaxed text-ink-muted">
-              {ready}/{services.length || 0} services ready
-              {queued ? ` · ${queued} in judge queue` : " · judge queue idle"}
-              {board.liveExams.length ? ` · ${board.liveExams.length} live exam${board.liveExams.length === 1 ? "" : "s"}` : ""}
-              {failedHour ? ` · ${failedHour} grading failure${failedHour === 1 ? "" : "s"} in the last hour` : ""}
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-4 divide-y divide-line overflow-hidden rounded-control border border-line">
-            {board.incidents.map((incident, index) => {
-              const Icon = incident.severity === "critical" ? WarningCircle : Warning;
-              const body = (
-                <>
-                  <span
-                    className={cn(
-                      "mt-0.5 grid size-8 shrink-0 place-items-center rounded-control",
-                      incident.severity === "critical" ? "bg-danger/15 text-danger" : "bg-warning/15 text-warning",
-                    )}
-                  >
-                    <Icon className="size-4" weight="fill" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-ink">
-                      <span className={cn("font-mono text-[10.5px] uppercase tracking-[0.08em]", incident.severity === "critical" ? "text-danger" : "text-warning")}>
-                        {incident.severity}
-                      </span>
-                      {incident.title}
-                    </p>
-                    <p className="mt-1 text-[12.5px] leading-snug text-ink-muted">{incident.detail}</p>
-                  </div>
-                </>
-              );
-              const cls = "flex items-start gap-3 px-3.5 py-3 transition-colors hover:bg-hover";
-              return (
-                <li key={`${incident.title}-${index}`}>
-                  {incident.href ? (
-                    <Link href={incident.href} className={cls}>
-                      {body}
-                    </Link>
-                  ) : (
-                    <div className={cls}>{body}</div>
-                  )}
-                </li>
-              );
-            })}
+        {open > 0 && (
+          <ul className="divide-y divide-line border-t border-line">
+            {board.incidents.map((incident, index) => (
+              <li key={`${incident.title}-${index}`}>
+                <IncidentRow incident={incident} />
+              </li>
+            ))}
           </ul>
         )}
 
-        {/* Secondary strip — not equal tiles */}
-        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
-          <div>
-            <dt className="text-[12px] text-ink-muted">Writing now</dt>
-            <dd className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-[-0.02em] text-ink">{writing}</dd>
-            <p className="mt-0.5 text-[11.5px] text-ink-subtle">
-              {board.liveExams.length ? `${board.liveExams.length} open exam${board.liveExams.length === 1 ? "" : "s"}` : "no exam open"}
-            </p>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-muted">Judge queue</dt>
-            <dd className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-[-0.02em] text-ink">{queued}</dd>
-            <p className="mt-0.5 text-[11.5px] text-ink-subtle">{dispatched ? `${dispatched} with the judge` : "nothing dispatched"}</p>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-muted">Graded (1 h)</dt>
-            <dd className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-[-0.02em] text-ink">{gradedHour}</dd>
-            <p className="mt-0.5 text-[11.5px] text-ink-subtle">{failedHour ? `${failedHour} failed` : "no failures"}</p>
-          </div>
-          <div>
-            <dt className="text-[12px] text-ink-muted">Live cohort</dt>
-            <dd className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-[-0.02em] text-ink">{assigned}</dd>
-            <p className="mt-0.5 text-[11.5px] text-ink-subtle">
-              {handedIn} in · {waiting} waiting · {flags} flags
-            </p>
-          </div>
-        </dl>
-
-        {assigned > 0 && (
-          <div className="mt-4">
-            <div className="flex h-2 overflow-hidden rounded-pill bg-hover" role="img" aria-label={`${writing} writing, ${handedIn} handed in, ${waiting} waiting`}>
-              {writing > 0 && <span className="bg-brand" style={{ flex: writing }} />}
-              {handedIn > 0 && <span className="bg-ink" style={{ flex: handedIn }} />}
-              {waiting > 0 && <span className="bg-line-strong" style={{ flex: waiting }} />}
+        <dl className="grid grid-cols-2 gap-px border-t border-line bg-line md:grid-cols-4">
+          {figures.map((figure) => (
+            <div key={figure.label} className="flex flex-col bg-surface px-6 py-4">
+              <dd className="order-1 text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums text-neon-text">{figure.value}</dd>
+              <dt className="order-2 mt-1.5 text-[12.5px] text-ink-muted">{figure.label}</dt>
+              <dd className={cn("order-3 mt-0.5 text-[12px]", figure.alert ? "text-danger" : "text-ink-subtle")}>{figure.note}</dd>
             </div>
-            <p className="mt-2 flex flex-wrap gap-4 text-[11.5px] text-ink-subtle">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 rounded-pill bg-brand" /> writing
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 rounded-pill bg-ink" /> handed in
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 rounded-pill bg-line-strong" /> waiting
-              </span>
-            </p>
-          </div>
-        )}
+          ))}
+        </dl>
       </section>
 
-      {/* Live exams — table, not card grid */}
-      <section aria-label="Exams in progress">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Exams in progress</h2>
-            <p className="mt-0.5 text-[13px] text-ink-muted">Add time or announce to everyone still writing.</p>
-          </div>
-          <p className="font-mono text-[12px] tabular-nums text-ink-subtle">{board.liveExams.length} open</p>
-        </div>
-        {board.liveExams.length === 0 ? (
-          <div className={cn(panel)}>
-            <EmptyState>No exam is open right now.</EmptyState>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-surface border border-line bg-surface shadow-[var(--shadow-panel)]">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-sidebar">
-                  {["Exam", "College", "Writing", "In", "Wait", "Flags", "Closes", "Controls"].map((label) => (
-                    <th key={label} scope="col" className="px-4 py-2.5 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-ink-subtle">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="[&_tr+tr]:border-t [&_tr+tr]:border-line">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section aria-label="Exams in progress" className={cn(card, "overflow-hidden")}>
+            <div className="px-6 py-5">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Exams in progress</h2>
+              <p className="mt-1 text-[13px] text-ink-muted">Add time or announce to everyone still writing.</p>
+            </div>
+            {board.liveExams.length === 0 ? (
+              <div className="border-t border-line px-6 py-4 text-[13.5px] text-ink-muted">
+                <p>No exam is open right now.</p>
+                {upcoming && (
+                  <p className="mt-1 text-[13px] text-ink-subtle">
+                    Next:{" "}
+                    <CollegeLink href={examHref(upcoming.college.id, upcoming.exam.id)} className="font-medium text-brand hover:underline">
+                      {upcoming.version.title}
+                    </CollegeLink>{" "}
+                    at {upcoming.college.name} opens {formatDateTime(upcoming.version.opens_at)}.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
                 {board.liveExams.map((exam) => (
-                  <tr key={exam.versionId} className="align-top transition-colors hover:bg-hover">
-                    <td className="px-4 py-3 font-medium text-ink">
-                      <CollegeLink
-                        href={`/admin/open?college=${exam.collegeId}&next=${encodeURIComponent(`/staff/exams/${exam.examId}/monitor`)}`}
-                        className="hover:text-brand"
-                      >
-                        {exam.title}
-                      </CollegeLink>
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">{exam.collegeName}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.inProgress}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.handedIn}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.notStarted}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.flags}</td>
-                    <td className="px-4 py-3 text-ink-muted">{formatDateTime(exam.closesAt)}</td>
-                    <td className="px-4 py-3">
+                  <li key={exam.versionId} className="px-6 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                      <div className="min-w-0">
+                        <CollegeLink href={examHref(exam.collegeId, exam.examId, "/monitor")} className="text-[14.5px] font-semibold text-ink hover:text-brand">
+                          {exam.title}
+                        </CollegeLink>
+                        <p className="mt-0.5 text-[12.5px] text-ink-muted">
+                          {exam.collegeName} · closes {formatDateTime(exam.closesAt)}
+                        </p>
+                      </div>
                       <ExamControls tenantId={exam.collegeId} versionId={exam.versionId} title={exam.title} />
-                    </td>
-                  </tr>
+                    </div>
+                    <CohortBar cohort={exam} className="mt-3 h-1.5" />
+                    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] tabular-nums text-ink-muted">
+                      {SEGMENTS.map((segment) => (
+                        <span key={segment.key} className="inline-flex items-center gap-1.5">
+                          <span aria-hidden className={cn("size-1.5 rounded-full", segment.fill)} />
+                          {exam[segment.key]} {segment.label.toLowerCase()}
+                        </span>
+                      ))}
+                      <span className={cn("ml-auto", exam.flags > 0 && "text-warning")}>{plural(exam.flags, "flag")}</span>
+                    </p>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+              </ul>
+            )}
+          </section>
 
-      {/* Judge queues — dense table */}
-      <section aria-label="Judge queue">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Judge queue</h2>
-            <p className="mt-0.5 text-[13px] text-ink-muted">Code waiting to be graded or run, per college.</p>
-          </div>
-          <Link href="/admin/status" className="text-[13px] font-medium text-brand hover:underline">
-            System status
-          </Link>
-        </div>
-        {board.queues.length === 0 ? (
-          <div className={cn(panel)}>
-            <EmptyState>No colleges to show queues for.</EmptyState>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-surface border border-line bg-surface shadow-[var(--shadow-panel)]">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-sidebar">
-                  {["College", "State", "Grade queued", "With judge", "Oldest wait", "Failed (1 h)", "Runs queued", "Oldest run"].map((label) => (
-                    <th key={label} scope="col" className="px-4 py-2.5 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-ink-subtle">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="[&_tr+tr]:border-t [&_tr+tr]:border-line">
-                {board.queues.map(({ collegeId, collegeName, queue }) => {
-                  const load = queue ? queue.evaluations.queued + queue.runs.queued + queue.evaluations.dispatched + queue.runs.dispatched : 0;
-                  const state = !queue ? "down" : load > 0 ? "busy" : "idle";
-                  return (
-                    <tr key={collegeId} className="transition-colors hover:bg-hover">
-                      <td className="px-4 py-3 font-medium text-ink">{collegeName}</td>
-                      <td className={cn("px-4 py-3 font-mono text-[11px] uppercase tracking-[0.08em]", state === "busy" ? "text-warning" : state === "down" ? "text-danger" : "text-success")}>
-                        {state}
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? queue.evaluations.queued : "—"}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? queue.evaluations.dispatched : "—"}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? age(queue.evaluations.oldest_waiting_at) : "—"}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? queue.evaluations.failed_last_hour : "—"}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? queue.runs.queued : "—"}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink">{queue ? age(queue.runs.oldest_waiting_at) : "—"}</td>
+          <section aria-label="Judge queue" className={cn(card, "overflow-hidden")}>
+            <div className="px-6 py-5">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Judge queue</h2>
+              <p className="mt-1 text-[13px] text-ink-muted">Code waiting to be graded or run, per college.</p>
+            </div>
+            {board.queues.length === 0 ? (
+              <p className="border-t border-line px-6 py-4 text-[13.5px] text-ink-muted">No colleges to show queues for.</p>
+            ) : (
+              <div className="overflow-x-auto border-t border-line">
+                <table className="w-full text-left text-[13.5px]">
+                  <thead>
+                    <tr className="border-b border-line">
+                      {["College", "State", "Grade queued", "With judge", "Oldest wait", "Failed (1 h)", "Runs queued", "Oldest run"].map((label) => (
+                        <th key={label} scope="col" className="whitespace-nowrap px-3 py-2.5 text-[12px] font-medium text-ink-subtle first:pl-6 last:pr-6">
+                          {label}
+                        </th>
+                      ))}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {board.queues.map(({ collegeId, collegeName, queue }) => {
+                      const load = queue ? queue.evaluations.queued + queue.runs.queued + queue.evaluations.dispatched + queue.runs.dispatched : 0;
+                      const state = !queue ? "Down" : load > 0 ? "Busy" : "Idle";
+                      const cells = queue
+                        ? [queue.evaluations.queued, queue.evaluations.dispatched, age(queue.evaluations.oldest_waiting_at), queue.evaluations.failed_last_hour, queue.runs.queued, age(queue.runs.oldest_waiting_at)]
+                        : Array<string>(6).fill("–");
+                      return (
+                        <tr key={collegeId} className="transition-colors hover:bg-hover">
+                          <th scope="row" className="min-w-44 py-3 pl-6 pr-3 font-medium text-ink">
+                            {collegeName}
+                          </th>
+                          <td className="px-3 py-3">
+                            <span className={cn("inline-flex items-center gap-1.5", state === "Busy" ? "text-warning" : state === "Down" ? "text-danger" : "text-ink-muted")}>
+                              <span aria-hidden className={cn("size-1.5 rounded-full", state === "Busy" ? "bg-warning" : state === "Down" ? "bg-danger" : "bg-success")} />
+                              {state}
+                            </span>
+                          </td>
+                          {cells.map((cell, index) => (
+                            <td key={index} className={cn("whitespace-nowrap px-3 py-3 tabular-nums last:pr-6", cell === 0 || cell === "–" ? "text-ink-subtle" : "text-ink")}>
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <section aria-label="Services" className={cn(card, "overflow-hidden")}>
+          <CardHead title="Services" note="Response time of each check." href="/admin/status" link="System status" />
+          {services.length === 0 ? (
+            <p className="border-t border-line px-6 py-4 text-[13.5px] text-ink-muted">The health check did not answer.</p>
+          ) : (
+            <ServiceList services={services} />
+          )}
+        </section>
+      </div>
     </div>
+  );
+}
+
+function IncidentRow({ incident }: { incident: Incident }) {
+  const critical = incident.severity === "critical";
+  const Icon = critical ? WarningCircle : Warning;
+  const className = cn("flex items-start gap-3 px-6 py-4", critical ? "bg-danger/5" : "bg-warning/5");
+  const body = (
+    <>
+      <Icon aria-hidden weight="fill" className={cn("mt-0.5 size-4 shrink-0", critical ? "text-danger" : "text-warning")} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-medium text-ink">
+          <span className="sr-only">{incident.severity}: </span>
+          {incident.title}
+        </span>
+        <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-muted">{incident.detail}</span>
+      </span>
+    </>
+  );
+  return incident.href ? (
+    <Link href={incident.href} className={cn(className, "transition-colors hover:bg-hover")}>
+      {body}
+      <CaretRight aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-subtle" />
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }

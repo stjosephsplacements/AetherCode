@@ -128,7 +128,7 @@ export default async function PlacementExamPage({
 
       <section className={cn(panel)}>
         <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Placement tracks</h2>
-        <p className="mt-1 text-[13px] text-ink-muted">Students on these tracks receive the exam (ADR-0026).</p>
+        <p className="mt-1 text-[13px] text-ink-muted">Students on these tracks receive the exam.</p>
         {placementRules.length > 0 && (
           <ul className="mt-3 divide-y divide-line">
             {placementRules.map((rule) => (

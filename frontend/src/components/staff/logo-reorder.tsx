@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown, ArrowUp } from "@phosphor-icons/react/ssr";
 import {
   createContext,
   useCallback,
@@ -79,18 +80,12 @@ export function LogoReorderButtons({ index }: { index: number }) {
   if (!ctx) throw new Error("LogoReorderButtons must be used inside LogoReorderScope");
   const { logoIds, pending, move } = ctx;
   return (
-    <div className="flex shrink-0 flex-col gap-1">
-      <Button type="button" variant="secondary" size="sm" disabled={pending || index === 0} onClick={() => move(index, -1)}>
-        Up
+    <div className="flex shrink-0 gap-1">
+      <Button type="button" variant="ghost" size="icon" aria-label="Move earlier" disabled={pending || index === 0} onClick={() => move(index, -1)}>
+        <ArrowUp />
       </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={pending || index === logoIds.length - 1}
-        onClick={() => move(index, 1)}
-      >
-        Down
+      <Button type="button" variant="ghost" size="icon" aria-label="Move later" disabled={pending || index === logoIds.length - 1} onClick={() => move(index, 1)}>
+        <ArrowDown />
       </Button>
     </div>
   );

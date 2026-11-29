@@ -109,12 +109,17 @@ func (handler *Handler) startPractice(writer http.ResponseWriter, request *http.
 		httpx.WriteError(writer, err)
 		return
 	}
-	decision, err := handler.authorizePractice(request, "write")
+	read, err := handler.authorizePractice(request, "read")
 	if err != nil {
 		httpx.WriteError(writer, err)
 		return
 	}
-	id, err := handler.service.StartPractice(request.Context(), decision.Capability, app.StartPractice{
+	write, err := handler.authorizePractice(request, "write")
+	if err != nil {
+		httpx.WriteError(writer, err)
+		return
+	}
+	id, err := handler.service.StartPractice(request.Context(), read.Capability, write.Capability, app.StartPractice{
 		QuestionID: questionID, Language: body.Language, Mode: body.Mode, Source: body.Source, Input: body.Input, Selected: body.Selected,
 	})
 	handler.writePractice(writer, http.StatusAccepted, map[string]string{"id": id}, err)

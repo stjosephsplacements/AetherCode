@@ -3,7 +3,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp, type Setup } from "./seed";
-import { adminEmail, adminPassword, adminSession, adminTotpSecret, call, dismissOnboarding, freshTotp } from "./support";
+import { adminEmail, adminPassword, adminSession, call, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 let seed: Setup;
@@ -28,16 +28,12 @@ test.beforeAll(async () => {
   await call("POST", "/identity/v1/auth/password", { current_password: seed.password, new_password: studentPassword }, studentPair.access_token, 204);
 });
 
-async function signIn(context: BrowserContext, identifier: string, password: string, totp?: string): Promise<void> {
+async function signIn(context: BrowserContext, identifier: string, password: string): Promise<void> {
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Roll number or username").fill(identifier);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /sign in/i }).click();
-  if (totp) {
-    await page.locator("#code").fill(await freshTotp(totp));
-    await page.getByRole("button", { name: /verify and sign in/i }).click();
-  }
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
   await page.close();
 }
@@ -82,8 +78,8 @@ test("public pages open without signing in", async ({ browser }) => {
 test("platform administrator: console and college workspace", async ({ browser }) => {
   test.setTimeout(420_000);
   const context = await browser.newContext();
-  await signIn(context, adminEmail, adminPassword, adminTotpSecret);
-  await sweep(context, ["/admin", "/admin/admins", "/admin/analytics", "/admin/audit", "/admin/colleges", "/admin/get-started", "/admin/incidents", "/admin/status", "/placement", "/placement/departments", "/placement/get-started", "/placement/staff", "/placement/questions", "/placement/exams", "/account/password", "/account/security"]);
+  await signIn(context, adminEmail, adminPassword);
+  await sweep(context, ["/admin", "/admin/admins", "/admin/analytics", "/admin/audit", "/admin/colleges", "/admin/get-started", "/admin/incidents", "/admin/status", "/admin/dashboard", "/admin/explore", "/admin/branding", "/admin/placement", "/admin/placement/departments", "/admin/placement/officers", "/account/password"]);
 
   const open = await context.newPage();
   await open.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
@@ -121,7 +117,7 @@ test("student: dashboard, exams, practice, results and profile", async ({ browse
   await sweep(context, [
     "/student", "/student/blogs", "/student/completed", "/student/contests", "/student/exams", "/student/get-started", "/student/hackathons", "/student/help",
     "/student/interviews", "/student/open-source", "/student/performance", "/student/practice", "/student/profile",
-    "/student/resume", "/student/scheduled", "/student/tasks", "/account/password", "/account/security",
+    "/student/resume", "/student/scheduled", "/student/tasks", "/account/password",
   ]);
   await sweep(context, ["/student/my-results", "/student/progress"], { allowRedirect: true });
 });

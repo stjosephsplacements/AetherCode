@@ -7,7 +7,7 @@ import { FormMessage } from "@/components/staff/form";
 import { type TestDraft, blankTest, testsProblem } from "@/components/staff/question-wizard/model";
 import { TestCasesEditor } from "@/components/staff/question-wizard/test-cases-editor";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogFooter, DialogCancel } from "@/components/ui/dialog";
 import { saveTests } from "../actions";
 
 const fresh = (): TestDraft[] => [blankTest(true), blankTest(false)];
@@ -51,26 +51,22 @@ export function TestsEditor({ versionId, expectedVersion, existing }: { versionI
         </Button>
       </DialogTrigger>
       <DialogContent title={existing > 0 ? "Replace the tests" : "Add the tests"} description="Sample tests are shown to students when they run. Hidden tests decide the marks." className="w-[min(94vw,1040px)]">
-        <div className="min-h-0 space-y-4 overflow-y-auto p-6">
+        <div className="relative min-h-0 space-y-4 overflow-y-auto p-6 pt-4">
           {existing > 0 && (
-            <p className="rounded-control bg-warning-soft px-4 py-3 text-[13px] text-warning">
+            <p className="rounded-[8px] bg-warning-soft px-4 py-3 text-[13px] text-warning">
               {existing} tests are saved. They are encrypted and cannot be shown again, so this starts empty. Saving replaces all of them, and your model solution has to be checked again.
             </p>
           )}
           <TestCasesEditor tests={tests} onChange={(next) => { setTests(next); setError(null); }} />
           <FormMessage state={{ error }} />
         </div>
-        <footer className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
-          <DialogClose asChild>
-            <Button type="button" variant="ghost">
-              Cancel
-            </Button>
-          </DialogClose>
+        <DialogFooter>
+          <DialogCancel />
           <Button type="button" onClick={save} disabled={pending || testsProblem(tests) !== null}>
             {pending && <CircleNotch className="animate-spin" />}
             Save tests
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

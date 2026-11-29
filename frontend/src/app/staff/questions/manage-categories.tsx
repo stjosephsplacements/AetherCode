@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, CircleNotch, FolderSimple, PencilSimple, Trash, X } from "@phosphor-icons/react/ssr";
+import { CircleNotch, FolderSimple } from "@phosphor-icons/react/ssr";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Field, FormMessage, Select, TextInput } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogCancel, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import type { Category } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 import { inFolderOrder } from "@/lib/categories";
@@ -49,12 +49,15 @@ export function ManageCategories({ categories }: { categories: Category[] }) {
       <DialogTrigger asChild>
         <Button variant="secondary">
           <FolderSimple />
-          Manage categories
+          <span>
+            <span className="max-sm:hidden">Manage </span>
+            <span className="max-sm:capitalize">categories</span>
+          </span>
         </Button>
       </DialogTrigger>
       <DialogContent title="Manage categories" description="Rename a category, or delete one and move its questions into another. Uncategorised is built in." className="w-[min(94vw,640px)]">
-        <div className="min-h-0 space-y-5 overflow-y-auto p-6">
-          <ul className="divide-y divide-line overflow-hidden rounded-control border border-line">
+        <div className="relative min-h-0 space-y-4 overflow-y-auto p-6 pt-4">
+          <ul className="divide-y divide-line overflow-hidden rounded-[8px] border border-line">
             {inFolderOrder(categories).map(({ category, depth }) => {
               const builtIn = category.id === UNCATEGORISED;
               const children = categories.filter((child) => child.parent_id === category.id).length;
@@ -62,14 +65,14 @@ export function ManageCategories({ categories }: { categories: Category[] }) {
                 <li key={category.id} className={cn("px-4 py-3", depth === 1 && "pl-9")}>
                   {editing === category.id ? (
                     <form
-                      className="flex items-center gap-2"
+                      className="flex flex-wrap items-center gap-2"
                       onSubmit={(event) => {
                         event.preventDefault();
                         const parentId = parent || null;
                         run(() => updateCategory(category.id, { name, ...(parentId !== (category.parent_id ?? null) ? { parentId } : {}) }), () => setEditing(null));
                       }}
                     >
-                      <TextInput value={name} onChange={(event) => setName(event.target.value)} maxLength={80} aria-label={`New name for ${category.name}`} className="h-9 flex-1" autoFocus />
+                      <TextInput value={name} onChange={(event) => setName(event.target.value)} maxLength={80} aria-label={`New name for ${category.name}`} className="h-9 min-w-40 flex-1" autoFocus />
                       {children === 0 && (
                         <Select aria-label={`Where ${category.name} sits`} size="sm" className="w-40" value={parent} onValueChange={setParent}>
                           <option value="">Top level</option>
@@ -81,36 +84,36 @@ export function ManageCategories({ categories }: { categories: Category[] }) {
                         </Select>
                       )}
                       <Button type="submit" size="sm" disabled={pending || name.trim() === ""}>
-                        {pending ? <CircleNotch className="animate-spin" /> : <Check />}
+                        {pending && <CircleNotch className="animate-spin" />}
                         Save
                       </Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label="Cancel" onClick={() => setEditing(null)}>
-                        <X />
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                        Cancel
                       </Button>
                     </form>
                   ) : (
                     <div className="flex items-center gap-3">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-ink">{category.name}</span>
-                        <span className="font-mono text-[11.5px] text-ink-subtle">
+                        <span className="text-[12px] tabular-nums text-ink-subtle">
                           {category.question_count} {category.question_count === 1 ? "question" : "questions"}
                           {children > 0 && `, ${children} ${children === 1 ? "sub-category" : "sub-categories"}`}
                         </span>
                       </span>
                       {!builtIn && (
                         <>
-                          <Button type="button" size="icon" variant="ghost" aria-label={`Rename ${category.name}`} onClick={() => { setEditing(category.id); setName(category.name); setParent(category.parent_id ?? ""); setRemoving(null); }}>
-                            <PencilSimple />
+                          <Button type="button" size="sm" variant="ghost" aria-label={`Rename ${category.name}`} onClick={() => { setEditing(category.id); setName(category.name); setParent(category.parent_id ?? ""); setRemoving(null); }}>
+                            Rename
                           </Button>
-                          <Button type="button" size="icon" variant="ghost" aria-label={`Delete ${category.name}`} className="hover:text-danger" onClick={() => { setRemoving(category.id); setTarget(UNCATEGORISED); setEditing(null); }}>
-                            <Trash />
+                          <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${category.name}`} className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => { setRemoving(category.id); setTarget(UNCATEGORISED); setEditing(null); }}>
+                            Delete
                           </Button>
                         </>
                       )}
                     </div>
                   )}
                   {removing === category.id && (
-                    <div className={cn("mt-3 space-y-3 rounded-control bg-danger-soft p-4")}>
+                    <div className={cn("mt-3 space-y-3 rounded-[8px] bg-danger-soft p-4")}>
                       <p className="text-[13px] text-ink">
                         {children > 0 ? "Move or delete its sub-categories first." : category.question_count > 0 ? `Its ${category.question_count} ${category.question_count === 1 ? "question moves" : "questions move"} to the category you choose.` : "It has no questions."}{children === 0 && " This cannot be undone."}
                       </p>
@@ -143,8 +146,8 @@ export function ManageCategories({ categories }: { categories: Category[] }) {
             })}
           </ul>
 
-          <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); run(async () => { const result = await createCategory(fresh, freshParent || undefined); return result.error ? { error: result.error } : { error: null, message: "Added." }; }, () => setFresh("")); }}>
-            <Field label="Add a category" htmlFor="manage-new-category" className="flex-1">
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); run(async () => { const result = await createCategory(fresh, freshParent || undefined); return result.error ? { error: result.error } : { error: null, message: "Added." }; }, () => setFresh("")); }}>
+            <Field label="Add a category" htmlFor="manage-new-category" className="min-w-40 flex-1">
               <TextInput id="manage-new-category" value={fresh} onChange={(event) => setFresh(event.target.value)} maxLength={80} placeholder="Graphs" />
             </Field>
             <Select aria-label="Inside" className="w-44" value={freshParent} onValueChange={setFreshParent}>
@@ -155,12 +158,15 @@ export function ManageCategories({ categories }: { categories: Category[] }) {
                 </option>
               ))}
             </Select>
-            <Button type="submit" disabled={pending || fresh.trim() === ""} className="h-10">
+            <Button type="submit" disabled={pending || fresh.trim() === ""} variant="secondary" className="h-9 !rounded-[8px]">
               Add
             </Button>
           </form>
           <FormMessage state={message} />
         </div>
+        <DialogFooter>
+          <DialogCancel>Done</DialogCancel>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

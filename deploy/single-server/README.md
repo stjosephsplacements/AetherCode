@@ -31,7 +31,7 @@ cd deploy/single-server
 ./setup.sh https://exam.example.edu          # .env and certs/ (once)
 docker compose build
 docker compose up -d
-docker compose ps                            # every service "running"
+docker compose ps                            # every service "running"/"healthy"
 curl -s 127.0.0.1:${GATEWAY_PORT:-8080}/readyz   # "status":"ok" once every upstream is up
 ```
 
@@ -161,6 +161,15 @@ application access policy that restricts the app to the sender mailbox. Then, in
 All five identity values empty means mail is off; some set and some empty stops identity at startup with a message naming
 what is missing. Then `docker compose up -d identity frontend`. Without it, staff reset passwords.
 
+## Security contact
+
+Set `SECURITY_EMAIL` in `.env` to the address that should receive vulnerability
+reports, or several separated by commas, in order of preference:
+`SECURITY_EMAIL=security@college.edu,it@college.edu`. Then
+`docker compose up -d frontend`. The security page shows them and
+`/.well-known/security.txt` is served. Left empty, there is no such file and the
+page sends reporters to the exam administrator.
+
 ## Question review
 
 Set `QBANK_REQUIRE_REVIEW=true` in `.env` to make publishing a question need
@@ -169,9 +178,12 @@ default, so a college with one author is not blocked.
 
 ## College branding
 
-Put `branding.json` and the logo files in `deploy/single-server/branding/`
-(see `frontend/README.md`, "Branding"). The frontend picks changes up without a
-restart. Without the file the UI keeps the AetherCode name and colours.
+Set the platform's and each college's name, accent and logos in the console
+under **Branding** (ADR-0098). The tenant service keeps the logos in MinIO.
+
+A file is the fallback when nothing is saved there: put `branding.json` and the
+logo files in `deploy/single-server/branding/` (see `frontend/README.md`,
+"Branding"). The frontend picks changes up without a restart.
 
 ## Backups
 
@@ -250,6 +262,18 @@ docker compose up -d seb                  # accepts Gateway's client_ip (ADR-003
 docker compose up -d                      # everything else, User included
 ```
 
+### Turning on platform statistics on an existing install
+
+Installs made before 2026-11-29 created the two statistics roles without a login, so the User service cannot
+start with `USER_PLATFORM_STATS_ENABLED=true`. Run this once, before turning it on:
+
+```sh
+docker compose exec -T postgres bash -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -v u="$USERS_DB_PASSWORD" -v n="$NOTIFICATION_DB_PASSWORD"' <<'SQL'
+ALTER ROLE aether_user_platform_stats_worker LOGIN PASSWORD :'u';
+ALTER ROLE aether_notification_platform_stats_reader LOGIN PASSWORD :'n';
+SQL
+```
+
 ### Adding the proctor database to an existing install
 
 `proctor` arrived after the first release. A server installed before it has no `PROCTOR_DB_PASSWORD` in `.env` and no
@@ -295,3 +319,9 @@ python3 smoke.py   # reads ~/aethercode-admin.txt; prints PASS lines, exits non-
 It creates fresh test data each run (a placement department, a batch,
 students, a faculty account) and checks sign-in, account management and the
 authorization boundaries.
+
+## Health checks
+
+The service images are built from scratch, so Compose runs `/server healthcheck`,
+which asks the service's own `/healthz`. Submission connects to Judge when it
+starts and does not become healthy while Judge is stopped at that moment.

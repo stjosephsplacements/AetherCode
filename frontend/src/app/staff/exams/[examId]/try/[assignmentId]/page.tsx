@@ -1,4 +1,3 @@
-import { ArrowLeft, CalendarDots, Clock } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +5,9 @@ import { Markdown } from "@/components/markdown";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { listAssignments } from "@/lib/server/assignments";
 import { requireCollege } from "@/lib/server/staff";
-import { formatDuration, formatWindow } from "@/lib/utils";
+import { cn, formatDuration, formatWindow } from "@/lib/utils";
+import { card } from "@/app/admin/_dashboard/blocks";
+import { examWrap } from "../../exam-blocks";
 import { StartExam } from "@/app/student/(shell)/exams/[assignmentId]/start-exam";
 
 export const metadata: Metadata = { title: "Try an exam" };
@@ -29,34 +30,30 @@ export default async function TryExamPage({ params }: { params: Promise<{ examId
   if (!assignment) notFound();
 
   return (
-    <div className="mx-auto max-w-[680px]">
-      <Link href={`/staff/exams/${examId}`} className="inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="size-4" />
-        This private copy
-      </Link>
-      <p className="mt-6 rounded-control bg-brand-soft px-4 py-2 text-sm text-brand-soft-ink">
-        You are trying a private copy. Your marks are in its results, not in the real exam&apos;s. When you finish you return to the staff area; your result is under{" "}
-        <Link href={`/staff/exams/${examId}/results`} className="underline">
-          this copy&apos;s results
-        </Link>
-        .
-      </p>
-      <h1 className="display mt-8 text-[2.1rem] text-ink">{assignment.title}</h1>
-      <div className="mt-4 flex flex-wrap gap-2 text-[13px] text-ink-muted">
-        <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1">
-          <CalendarDots className="size-3.5" />
-          {formatWindow(assignment.available_from, assignment.available_until)}
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-pill border border-line px-3 py-1">
-          <Clock className="size-3.5" />
-          {formatDuration(assignment.duration_seconds)}
-        </span>
+    <div className={examWrap}>
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3">
+        <header>
+          <Link href={`/staff/exams/${examId}`} className="text-[12.5px] font-medium text-ink-muted transition-colors hover:text-ink">
+            This private copy
+          </Link>
+          <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.025em] text-ink">Try as a student</h1>
+        </header>
+        <p className="rounded-panel border border-neon/40 bg-neon/10 px-5 py-3 text-[13px] text-ink">
+          You are trying a private copy. Your marks are in its results, not in the real exam&apos;s. When you finish you return to the staff area; your result is under{" "}
+          <Link href={`/staff/exams/${examId}/results`} className="font-medium underline underline-offset-4">
+            this copy&apos;s results
+          </Link>
+          .
+        </p>
+        <section aria-label="Before you start" className={cn(card, "px-6 py-6 sm:px-8")}>
+          <h2 className="display text-[2.1rem] text-ink [overflow-wrap:anywhere]">{assignment.title}</h2>
+          <p className="mt-1 text-[13px] text-ink-muted">
+            {formatWindow(assignment.available_from, assignment.available_until)}, {formatDuration(assignment.duration_seconds)}
+          </p>
+          <Markdown className="mt-5">{assignment.instructions_markdown}</Markdown>
+          <StartExam assignment={assignment} signature={staff.viewer.username} />
+        </section>
       </div>
-      <section className="mt-8">
-        <h2 className="mb-3 text-sm font-medium text-ink-muted">Instructions</h2>
-        <Markdown>{assignment.instructions_markdown}</Markdown>
-      </section>
-      <StartExam assignment={assignment} signature={staff.viewer.username} />
     </div>
   );
 }

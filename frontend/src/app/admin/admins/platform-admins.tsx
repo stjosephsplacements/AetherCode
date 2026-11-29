@@ -1,11 +1,11 @@
-import { Crown, Lock, ShieldCheck, UserGear, Users } from "@phosphor-icons/react/ssr";
+import { Crown, Lock, ShieldCheck, UserGear } from "@phosphor-icons/react/ssr";
+import Link from "next/link";
+import { card, plural } from "@/app/admin/_dashboard/blocks";
 import { CollegeLink } from "@/components/college-link";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { Field, Select } from "@/components/staff/form";
-import { EmptyState } from "@/components/staff/page-header";
-import { Badge } from "@/components/ui/card";
-import { lettermark } from "@/lib/lettermark";
 import type { SuperAdmin } from "@/lib/server/people";
+import { cn } from "@/lib/utils";
 import { makeSuperAdmin, removeSuperAdmin } from "../../staff/accounts/actions";
 import { AddDialog } from "../../staff/departments/add-dialog";
 
@@ -35,7 +35,7 @@ export function PlatformAdmins({
         action={makeSuperAdmin}
         disabledReason={pickable.length === 0 ? "Add a staff account first" : undefined}
       >
-        <Field label="Staff member" htmlFor="super-admin-person">
+        <Field label="Staff member" htmlFor="super-admin-person" hint={`${pickable.length} can be made a super admin.`}>
           <Select id="super-admin-person" name="principal_id" required>
             {pickable.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
@@ -47,104 +47,113 @@ export function PlatformAdmins({
       </AddDialog>
     ) : null;
 
+  const rootCount = admins.filter((admin) => admin.root).length;
+  const figures = [
+    { label: "Administrators", value: admins.length },
+    { label: "Root", value: rootCount },
+    { label: "Super admins", value: admins.length - rootCount },
+    { label: "Staff who can be added", value: pickable.length },
+  ];
+  const roles = [
+    { name: "Root", Icon: Crown, text: "Holds every permission. It cannot be edited or removed, and only it can add, narrow or remove super admins." },
+    { name: "Super admin", Icon: ShieldCheck, text: "A staff member given platform-wide access. Starts with every permission until the root narrows it." },
+  ];
+
   return (
-    <section aria-label="Platform administrators" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Roster</h2>
-          <p className="mt-0.5 text-[13px] text-ink-muted">
-            {admins.length} administrator{admins.length === 1 ? "" : "s"}
-            {viewerIsRoot
-              ? pickable.length
-                ? ` · ${pickable.length} staff can be promoted`
-                : " · no one left to promote"
-              : ""}
-          </p>
+    // Edge to edge, like the Overview; each card is as tall as what it holds.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Administrators</h1>
+          <p className="text-[13px] text-ink-muted">Who runs the platform, across every college.</p>
         </div>
         {addAdmin}
-      </div>
+      </header>
 
-      {admins.length === 0 ? (
-        <div className="rounded-surface border border-dashed border-line-strong bg-surface px-6 py-14 text-center shadow-[var(--shadow-panel)]">
-          <EmptyState>No platform administrators yet.</EmptyState>
-        </div>
-      ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface shadow-[var(--shadow-panel)]">
-          {admins.map((admin) => (
-            <li key={admin.assignmentId} className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-hover sm:flex-nowrap">
-              <span
-                aria-hidden
-                className="grid size-10 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[13px] font-semibold text-brand-soft-ink"
-              >
-                {lettermark(admin.name)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold text-ink">
-                  <span className="truncate">{admin.name}</span>
+      <dl className={cn(card, "grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-4")}>
+        {figures.map((figure) => (
+          <div key={figure.label} className="flex flex-col-reverse justify-end bg-surface px-6 py-4">
+            <dt className="mt-1.5 text-[12.5px] text-ink-subtle">{figure.label}</dt>
+            <dd className="text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums text-neon-text">{figure.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <section aria-label="Platform administrators" className={cn(card, "overflow-hidden")}>
+          <h2 className="px-6 py-5 text-[15px] font-semibold tracking-[-0.01em] text-ink">{plural(admins.length, "administrator")}</h2>
+          {admins.length === 0 ? (
+            <p className="border-t border-line px-6 py-10 text-center text-[13.5px] text-ink-muted">No platform administrators yet.</p>
+          ) : (
+            <ul className="divide-y divide-line border-t border-line">
+              {admins.map((admin) => (
+                <li key={admin.assignmentId} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold text-ink">
+                      <span className="truncate">{admin.name}</span>
+                      <span className={cn("inline-flex items-center gap-1 rounded-pill border px-2 py-0.5 text-[11.5px] font-medium", admin.root ? "border-neon/40 bg-neon/10 text-neon-text" : "border-line-strong text-ink-muted")}>
+                        {admin.root ? <Crown aria-hidden className="size-3" /> : <ShieldCheck aria-hidden className="size-3" />}
+                        {admin.root ? "Root" : "Super admin"}
+                      </span>
+                    </p>
+                    {admin.username && <p className="mt-0.5 truncate font-mono text-[12px] text-ink-subtle">@{admin.username}</p>}
+                  </div>
+
                   {admin.root ? (
-                    <Badge tone="warning">
-                      <Crown className="size-3" />
-                      Root
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-subtle">
+                      <Lock aria-hidden className="size-3.5" />
+                      Fixed
+                    </span>
+                  ) : viewerIsRoot ? (
+                    <div className="flex items-center gap-1">
+                      <CollegeLink
+                        href={`/admin/permissions?person=${admin.principalId}&college=platform&scope=platform`}
+                        className="rounded-pill px-3 py-1.5 text-[13px] font-medium text-brand transition-colors hover:bg-hover"
+                      >
+                        Permissions
+                      </CollegeLink>
+                      <ConfirmDelete
+                        title={`Remove ${admin.name} as super admin?`}
+                        description="They keep their staff account but lose every platform-wide permission."
+                        confirmText={admin.username || admin.name}
+                        onConfirm={async () => {
+                          "use server";
+                          const form = new FormData();
+                          form.set("role_assignment_id", admin.assignmentId);
+                          return removeSuperAdmin({ error: null }, form);
+                        }}
+                      />
+                    </div>
                   ) : (
-                    <Badge tone="neutral">
-                      <ShieldCheck className="size-3" />
-                      Super admin
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-subtle">
+                      <UserGear aria-hidden className="size-3.5" />
+                      Managed by root
+                    </span>
                   )}
-                </p>
-                {admin.username && <p className="mt-0.5 truncate font-mono text-[11.5px] text-ink-subtle">@{admin.username}</p>}
-                <p className="mt-0.5 text-[12.5px] text-ink-muted">
-                  {admin.root ? "Every permission. Cannot be edited or removed." : "Permissions set by the root administrator."}
-                </p>
-              </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-              <div className="flex w-full shrink-0 items-center gap-1 sm:w-auto sm:justify-end">
-                {admin.root ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1.5 text-[12.5px] text-ink-subtle">
-                    <Lock className="size-3.5" />
-                    Fixed
-                  </span>
-                ) : viewerIsRoot ? (
-                  <>
-                    <CollegeLink
-                      href={`/admin/permissions?person=${admin.principalId}&college=platform&scope=platform`}
-                      className="rounded-pill px-3 py-1.5 text-[13px] font-medium text-brand transition-colors hover:bg-hover"
-                    >
-                      Permissions
-                    </CollegeLink>
-                    <ConfirmDelete
-                      title={`Remove ${admin.name} as super admin?`}
-                      description="They keep their staff account but lose every platform-wide permission."
-                      confirmText={admin.username || admin.name}
-                      onConfirm={async () => {
-                        "use server";
-                        const form = new FormData();
-                        form.set("role_assignment_id", admin.assignmentId);
-                        return removeSuperAdmin({ error: null }, form);
-                      }}
-                    />
-                  </>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-subtle">
-                    <UserGear className="size-3.5" />
-                    Managed by root
-                  </span>
-                )}
+        <aside aria-label="Roles" className={cn(card, "overflow-hidden")}>
+          <h2 className="px-5 py-5 text-[15px] font-semibold tracking-[-0.01em] text-ink">What each role can do</h2>
+          <dl className="divide-y divide-line border-t border-line">
+            {roles.map(({ name, Icon, text }) => (
+              <div key={name} className="px-5 py-4">
+                <dt className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
+                  <Icon aria-hidden className="size-4 text-neon-text" />
+                  {name}
+                </dt>
+                <dd className="mt-1.5 text-[12.5px] leading-relaxed text-ink-muted">{text}</dd>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {viewerIsRoot && (
-        <p className="flex items-start gap-2 text-[12.5px] text-ink-muted">
-          <Users className="mt-0.5 size-3.5 shrink-0 text-ink-subtle" />
-          {pickable.length
-            ? `${pickable.length} staff account${pickable.length === 1 ? "" : "s"} can still be promoted.`
-            : "Every staff account that can be promoted is already a platform administrator."}
-        </p>
-      )}
-    </section>
+            ))}
+          </dl>
+          <Link href="/admin/permissions" className="block border-t border-line px-5 py-3.5 text-[13px] font-medium text-brand transition-colors hover:bg-hover">
+            Open permissions
+          </Link>
+        </aside>
+      </div>
+    </div>
   );
 }

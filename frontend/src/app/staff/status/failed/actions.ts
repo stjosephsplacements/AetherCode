@@ -6,6 +6,11 @@ import { actionError } from "@/lib/server/actions";
 import { gateway } from "@/lib/server/gateway";
 import { requireCollege } from "@/lib/server/staff";
 
+/** The same queue shows in the college and the admin shell. */
+function revalidateStatus() {
+  for (const path of ["/staff/status", "/staff/status/failed", "/admin/status", "/admin/status/failed"]) revalidatePath(path);
+}
+
 export async function retryFailedJob(_previous: ActionState, form: FormData): Promise<ActionState> {
   const { tenantId } = await requireCollege();
   const jobId = String(form.get("job_id") ?? "");
@@ -14,8 +19,7 @@ export async function retryFailedJob(_previous: ActionState, form: FormData): Pr
   } catch (error) {
     return { error: actionError(error) };
   }
-  revalidatePath("/staff/status/failed");
-  revalidatePath("/staff/status");
+  revalidateStatus();
   return { error: null, message: "Requeued." };
 }
 
@@ -25,8 +29,7 @@ export async function retryAllFailedJobs(_previous: ActionState, _form: FormData
     const result = await gateway<{ retried?: number }>(`/submission/v1/tenants/${tenantId}/grading-queue/failed/retry-all`, {
       method: "POST",
     });
-    revalidatePath("/staff/status/failed");
-    revalidatePath("/staff/status");
+    revalidateStatus();
     return { error: null, message: `Requeued ${result.retried ?? 0}.` };
   } catch (error) {
     return { error: actionError(error) };
@@ -46,7 +49,6 @@ export async function dismissFailedJob(_previous: ActionState, form: FormData): 
   } catch (error) {
     return { error: actionError(error) };
   }
-  revalidatePath("/staff/status/failed");
-  revalidatePath("/staff/status");
+  revalidateStatus();
   return { error: null, message: "Dismissed." };
 }

@@ -7,7 +7,7 @@ import { listExams, mapLimit } from "@/lib/server/exams";
 import { gateway } from "@/lib/server/gateway";
 import { inColleges } from "@/lib/server/colleges";
 import { collegeFor, collegesFor, requireStaff } from "@/lib/server/staff";
-import { listAllStudents } from "@/lib/server/students";
+import { listAllStudents, listRoster } from "@/lib/server/students";
 import { type Attempt, type ExamPoint, latestChange, mean, passes, shareOf, summarize } from "@/lib/analytics";
 import { type StudentRow } from "./student-list";
 import { AnalyticsView } from "./view";
@@ -24,7 +24,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   if (tab === "profiles") {
     return (
       <div className="animate-enter">
-        <AnalyticsTabs tab="profiles" />
+        <PageHeader title="Analytics" description="Coding profiles students have linked." actions={<AnalyticsTabs tab="profiles" />} />
         <ProfilesView collegeId={collegeId} />
       </div>
     );
@@ -38,12 +38,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         exam: entry,
         results: await gateway<ExamResult[]>(`/analytics/v1/tenants/${collegeId}/exam-results?exam_version_id=${entry.version!.id}&limit=5000`).catch(() => []),
       }));
-      // Batch membership comes from each batch's student list.
-      const batchOf = new Map<string, string>();
-      await mapLimit(batches, 6, async (batch) => {
-        const members = await listAllStudents(collegeId, batch.id).catch(() => []);
-        for (const student of members) batchOf.set(student.principal_id, batch.id);
-      });
+      // One roster read names every student's batch; asking batch by batch outgrows the request budget.
+      const roster = await listRoster(collegeId, batches.map((batch) => batch.id)).catch(() => []);
+      const batchOf = new Map(roster.flatMap((student) => (student.batch_id ? [[student.principal_id, student.batch_id] as const] : [])));
       return { results, students, departments, batches, batchOf };
     });
     // Every id is a UUID, so the colleges' data can be pooled and the same tables work across them.
@@ -126,8 +123,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <LiveRefresh topics={["grading"]} />
-      <AnalyticsTabs tab="overview" />
       <AnalyticsView
+        tabs={<AnalyticsTabs tab="overview" />}
         several={several}
         scope="the college"
         notice={unreachable.length > 0 ? <p role="alert" className="mb-4 text-sm text-warning">Could not load: {unreachable.join(", ")}.</p> : undefined}

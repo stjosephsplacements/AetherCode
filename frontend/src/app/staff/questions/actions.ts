@@ -11,6 +11,7 @@ import { requireQuestionAuthor } from "@/lib/server/question-author";
 import { exportIntakeTopic, listIntakeTopics } from "@/lib/server/intake";
 import { importIntakeTopicBundle } from "@/lib/server/intake-import";
 import { requireStaff } from "@/lib/server/staff";
+import { mathText, toPlatformMarkdown } from "@/lib/statement-format";
 import { isPlacementOnly } from "@/lib/viewer";
 import { type TestDraft, cleanTags, prepareTests, testsProblem } from "@/components/staff/question-wizard/model";
 
@@ -209,31 +210,40 @@ export async function importQuestion(_previous: ActionState, form: FormData): Pr
   redirect(questionDetailPath(created.question_version.id, viewer));
 }
 
-/** Runs a reference solution on every test of a draft, hidden ones included (ADR-0033). */
-export async function runModelCheck(versionId: string, language: string, source: string): Promise<ActionState> {
+/**
+ * Runs reference solutions on every test of a draft, hidden ones included (ADR-0033). One action for the whole
+ * batch, so the page is rendered again once and not once per language.
+ */
+export async function runModelChecks(versionId: string, solutions: { language: string; source: string }[]): Promise<ActionState> {
   await requireQuestionAuthor();
-  if (!source.trim()) return { error: "Write a solution first." };
-  if (new TextEncoder().encode(source).length > 64 * 1024) return { error: "A solution can be at most 64 KB." };
+  if (solutions.length === 0 || solutions.some((solution) => !solution.source.trim())) return { error: "Write a solution first." };
+  if (solutions.some((solution) => new TextEncoder().encode(solution.source).length > 64 * 1024)) return { error: "A solution can be at most 64 KB." };
   try {
-    await gateway(`/question-bank/v1/question-versions/${versionId}/model-checks`, { method: "POST", body: { language, source } });
-  } catch (error) {
-    return { error: actionError(error) };
+    for (const { language, source } of solutions) {
+      try {
+        await gateway(`/question-bank/v1/question-versions/${versionId}/model-checks`, { method: "POST", body: { language, source } });
+      } catch (error) {
+        return { error: `${language}: ${actionError(error)}` };
+      }
+    }
+  } finally {
+    // Whatever was queued before a refusal should show.
+    refreshQuestions(versionId);
   }
-  refreshQuestions(versionId);
   return { error: null, message: "Running on every test." };
 }
 
 /** Options and answer of a multiple-choice draft (ADR-0035). */
 export async function saveChoices(versionId: string, expectedVersion: number, choices: string[], correct: number[], multiple: boolean, explanations?: (string | null)[]): Promise<ActionState> {
   await requireQuestionAuthor();
-  const options = choices.map((choice) => choice.trim());
+  const options = choices.map(mathText);
   if (options.length < 2 || options.some((option) => !option)) return { error: "Give at least two options, none empty." };
   if (correct.length === 0) return { error: "Mark the correct answer." };
   if (!multiple && correct.length > 1) return { error: "A single-answer question has one correct option." };
   try {
     await gateway<QuestionVersion>(`/question-bank/v1/question-versions/${versionId}/choices`, {
       method: "PUT",
-      body: { expected_question_version: expectedVersion, choices: options, correct_choices: correct, multiple_choice: multiple, explanations },
+      body: { expected_question_version: expectedVersion, choices: options, correct_choices: correct, multiple_choice: multiple, explanations: explanations?.map((text) => (text ? mathText(text) : text)) },
     });
   } catch (error) {
     return { error: actionError(error) };
@@ -416,7 +426,7 @@ export async function updateQuestionDetails(versionId: string, expectedVersion: 
   await requireQuestionAuthor();
   const body: Record<string, string | number> = { expected_question_version: expectedVersion };
   if ("title" in changes) body.title = changes.title!.trim();
-  if ("prompt" in changes) body.prompt_markdown = changes.prompt!.trim();
+  if ("prompt" in changes) body.prompt_markdown = toPlatformMarkdown(changes.prompt!).markdown.trim();
   if ("difficulty" in changes) body.difficulty = changes.difficulty!;
   if ("time_seconds" in changes) body.time_limit_ms = Math.round(Number(changes.time_seconds) * 1000);
   if ("memory_mb" in changes) body.memory_limit_kib = Math.round(Number(changes.memory_mb) * 1024);

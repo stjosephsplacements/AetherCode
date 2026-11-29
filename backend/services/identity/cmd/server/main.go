@@ -33,6 +33,7 @@ import (
 )
 
 func main() {
+	httpx.ExitIfHealthcheck()
 	contextValue, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(contextValue); err != nil {
@@ -76,7 +77,7 @@ func run(contextValue context.Context) error {
 	if err != nil {
 		return err
 	}
-	store, err := repo.NewPostgres(pool, runtime.MFAMasterKeys, runtime.MFAKeyReference)
+	store, err := repo.NewPostgres(pool)
 	if err != nil {
 		return err
 	}
@@ -184,7 +185,6 @@ func run(contextValue context.Context) error {
 		RefreshTokenLifetime:      runtime.RefreshTokenLifetime,
 		EmailVerificationLifetime: runtime.EmailVerificationLifetime,
 		PasswordResetLifetime:     runtime.PasswordResetLifetime,
-		MFAChallengeLifetime:      runtime.MFAChallengeLifetime,
 		LockoutThreshold:          runtime.LockoutThreshold,
 		LockoutDuration:           runtime.LockoutDuration,
 		DeliveryTokenKey:          runtime.DeliveryTokenKey,

@@ -9,15 +9,23 @@ export type Contacts = {
   support: string | null;
   /** The grievance officer the DPDP Act requires a data fiduciary to name. */
   grievance: string | null;
-  /** Where vulnerability reports go; when unset, the page sends them through the college's exam administrator. */
-  security: string | null;
+  /**
+   * Where vulnerability reports go, one or more addresses separated by commas. When empty, the page sends
+   * reports through the college's exam administrator.
+   */
+  security: string[];
 };
 
-const email = (name: string) => {
-  const value = process.env[name]?.trim();
-  return value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : null;
-};
+const isEmail = (value: string) => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(value);
+
+const emails = (name: string) =>
+  (process.env[name] ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(isEmail);
+
+const email = (name: string) => emails(name)[0] ?? null;
 
 export function contacts(): Contacts {
-  return { support: email("SUPPORT_EMAIL"), grievance: email("GRIEVANCE_EMAIL"), security: email("SECURITY_EMAIL") };
+  return { support: email("SUPPORT_EMAIL"), grievance: email("GRIEVANCE_EMAIL"), security: emails("SECURITY_EMAIL") };
 }

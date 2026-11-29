@@ -31,14 +31,8 @@ type Store interface {
 	ResetPassword(context.Context, PasswordReset) error
 	ChangePassword(context.Context, PasswordChange) error
 	ValidateAccessToken(context.Context, string, string) error
-	CreateMFAChallenge(context.Context, MFAChallenge) error
-	CompleteMFAChallenge(context.Context, MFAChallengeCompletion) (Session, error)
-	BeginTOTP(context.Context, TOTPEnrollment) error
-	ActivateTOTP(context.Context, TOTPActivation) ([]string, error)
-	DisableTOTP(context.Context, TOTPDisable) error
 	GetPrincipal(context.Context, string) (*Principal, error)
 	SoftDeletePrincipal(context.Context, DeletePrincipal) error
-	PerformMFAStepUp(context.Context, MFAStepUpCommand) (Session, error)
 	AccountStore
 	Ping(context.Context) error
 }
@@ -95,8 +89,6 @@ type Session struct {
 	PrincipalID   string
 	TenantID      string
 	AuthzRevision int64
-	MFARequired   bool
-	MFAVerifiedAt *time.Time
 	// PasswordChangeRequired: the password was issued by staff (ADR-0036).
 	PasswordChangeRequired bool
 }
@@ -117,60 +109,6 @@ type PasswordReset struct {
 	PasswordHash string
 	RequestIP    string
 	RequestID    string
-}
-
-// TOTPEnrollment carries a raw TOTP seed only in process memory between the
-// application layer and Identity's encryption-owning repository adapter.
-type TOTPEnrollment struct {
-	FactorID    string
-	PrincipalID string
-	Label       string
-	Secret      string
-}
-
-// TOTPActivation proves possession of a pending factor before it can enforce
-// MFA at login. Recovery codes are returned once by the repository.
-type TOTPActivation struct {
-	PrincipalID string
-	FactorID    string
-	Code        string
-}
-
-// TOTPDisable requires an authenticated factor proof and removes the factor
-// from future login policy without deleting its security history.
-type TOTPDisable struct {
-	PrincipalID string
-	FactorID    string
-	Code        string
-}
-
-// MFAChallenge is a one-time bearer hash created only after a correct
-// password has been verified for a principal with at least one active factor.
-type MFAChallenge struct {
-	ID          string
-	PrincipalID string
-	TenantID    string
-	TokenHash   []byte
-	ExpiresAt   time.Time
-	RequestIP   string
-	UserAgent   string
-	RequestID   string
-}
-
-// MFAChallengeCompletion carries the new session material only as hashes and
-// UUIDs. The plaintext replacement refresh bearer never reaches storage.
-type MFAChallengeCompletion struct {
-	ChallengeTokenHash []byte
-	Code               string
-	RefreshFamilyID    string
-	RefreshTokenID     string
-	RefreshTokenHash   []byte
-	RefreshExpiresAt   time.Time
-	AccessTokenID      string
-	AccessExpiresAt    time.Time
-	RequestIP          string
-	UserAgent          string
-	RequestID          string
 }
 
 // Principal is the domain entity exposed by the service layer.
@@ -197,22 +135,6 @@ type DeletePrincipal struct {
 	Reason  string
 }
 
-// MFAStepUpCommand authenticates a TOTP code against the currently-active session
-// so that the returned access token carries an MFAVerifiedAt stamp.
-type MFAStepUpCommand struct {
-	// PrincipalID is the authenticated subject from the bearer being stepped up.
-	PrincipalID string
-	// AccessTokenID is the jti of the bearer so the store can locate its family.
-	AccessTokenID string
-	// Code is the six-digit TOTP value or a recovery code.
-	Code        string
-	NewAccessID string
-	ExpiresAt   time.Time
-	RequestIP   string
-	UserAgent   string
-	RequestID   string
-}
-
 // TokenPair is returned only through the public HTTP adapter after successful
 // authentication or refresh rotation.
 type TokenPair struct {
@@ -220,9 +142,6 @@ type TokenPair struct {
 	AccessTokenExpiresAt  time.Time `json:"access_token_expires_at"`
 	RefreshToken          string    `json:"refresh_token"`
 	RefreshTokenExpiresAt time.Time `json:"refresh_token_expires_at"`
-	MFARequired           bool      `json:"mfa_required,omitempty"`
-	MFAChallengeToken     string    `json:"mfa_challenge_token,omitempty"`
-	MFAChallengeExpiresAt time.Time `json:"mfa_challenge_expires_at,omitempty"`
 	// PasswordChangeRequired asks the client to have the user replace a
 	// staff-issued password before anything else (ADR-0036).
 	PasswordChangeRequired bool `json:"password_change_required,omitempty"`
@@ -240,7 +159,6 @@ type Service struct {
 	refreshTokenLifetime      time.Duration
 	emailVerificationLifetime time.Duration
 	passwordResetLifetime     time.Duration
-	mfaChallengeLifetime      time.Duration
 	lockoutThreshold          int
 	lockoutDuration           time.Duration
 	deliveryTokenKey          []byte
@@ -281,7 +199,6 @@ type Options struct {
 	RefreshTokenLifetime      time.Duration
 	EmailVerificationLifetime time.Duration
 	PasswordResetLifetime     time.Duration
-	MFAChallengeLifetime      time.Duration
 	LockoutThreshold          int
 	LockoutDuration           time.Duration
 	DeliveryTokenKey          []byte
@@ -293,7 +210,7 @@ func NewService(store Store, options Options) (*Service, error) {
 		return nil, fmt.Errorf("identity store and access-token signer are required")
 	}
 	if options.AccessTokenLifetime <= 0 || options.RefreshTokenLifetime <= 0 ||
-		options.EmailVerificationLifetime <= 0 || options.PasswordResetLifetime <= 0 || options.MFAChallengeLifetime <= 0 ||
+		options.EmailVerificationLifetime <= 0 || options.PasswordResetLifetime <= 0 ||
 		options.LockoutThreshold <= 0 || options.LockoutDuration <= 0 {
 		return nil, fmt.Errorf("identity security options must be positive")
 	}
@@ -305,8 +222,7 @@ func NewService(store Store, options Options) (*Service, error) {
 		store: store, signer: options.Signer,
 		accessTokenLifetime: options.AccessTokenLifetime, refreshTokenLifetime: options.RefreshTokenLifetime,
 		emailVerificationLifetime: options.EmailVerificationLifetime, passwordResetLifetime: options.PasswordResetLifetime,
-		mfaChallengeLifetime: options.MFAChallengeLifetime,
-		lockoutThreshold:     options.LockoutThreshold, lockoutDuration: options.LockoutDuration,
+		lockoutThreshold: options.LockoutThreshold, lockoutDuration: options.LockoutDuration,
 		deliveryTokenKey: deliveryTokenKey,
 		now:              time.Now, newID: database.NewUUIDv7, newOpaqueToken: domain.NewOpaqueToken,
 		deriveDeliveryToken: func(purpose, tokenID string) (string, error) {
@@ -400,109 +316,7 @@ func (service *Service) Login(contextValue context.Context, identifier, password
 	if err != nil {
 		return TokenPair{}, err
 	}
-	if session.MFARequired {
-		challengeID, idErr := service.newID()
-		if idErr != nil {
-			return TokenPair{}, idErr
-		}
-		challengeToken, tokenErr := service.newOpaqueToken()
-		if tokenErr != nil {
-			return TokenPair{}, tokenErr
-		}
-		challengeHash := domain.HashToken(challengeToken)
-		expiresAt := now.Add(service.mfaChallengeLifetime)
-		if err := service.store.CreateMFAChallenge(contextValue, MFAChallenge{
-			ID: challengeID, PrincipalID: session.PrincipalID, TenantID: session.TenantID,
-			TokenHash: challengeHash[:], ExpiresAt: expiresAt, RequestIP: strings.TrimSpace(requestIP),
-			UserAgent: strings.TrimSpace(userAgent), RequestID: strings.TrimSpace(requestID),
-		}); err != nil {
-			return TokenPair{}, err
-		}
-		return TokenPair{MFARequired: true, MFAChallengeToken: challengeToken, MFAChallengeExpiresAt: expiresAt}, nil
-	}
 	return service.issueTokenPair(session, accessTokenID, refreshToken, now)
-}
-
-// CompleteMFA completes a previously password-verified challenge and creates
-// a fresh refresh family only after a valid current TOTP or recovery proof.
-func (service *Service) CompleteMFA(contextValue context.Context, challengeToken, code, requestIP, userAgent, requestID string) (TokenPair, error) {
-	challengeToken = strings.TrimSpace(challengeToken)
-	code = strings.TrimSpace(code)
-	if challengeToken == "" || code == "" {
-		return TokenPair{}, apperrors.New(apperrors.CodeUnauthorized, "MFA challenge is invalid")
-	}
-	refreshToken, err := service.newOpaqueToken()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	refreshHash := domain.HashToken(refreshToken)
-	refreshFamilyID, err := service.newID()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	refreshTokenID, err := service.newID()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	accessTokenID, err := service.newID()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	challengeHash := domain.HashToken(challengeToken)
-	now := service.now().UTC()
-	session, err := service.store.CompleteMFAChallenge(contextValue, MFAChallengeCompletion{
-		ChallengeTokenHash: challengeHash[:], Code: code, RefreshFamilyID: refreshFamilyID,
-		RefreshTokenID: refreshTokenID, RefreshTokenHash: refreshHash[:],
-		RefreshExpiresAt: now.Add(service.refreshTokenLifetime), AccessTokenID: accessTokenID,
-		AccessExpiresAt: now.Add(service.accessTokenLifetime),
-		RequestIP:       strings.TrimSpace(requestIP), UserAgent: strings.TrimSpace(userAgent), RequestID: strings.TrimSpace(requestID),
-	})
-	if err != nil {
-		return TokenPair{}, err
-	}
-	session.MFAVerifiedAt = &now
-	return service.issueTokenPair(session, accessTokenID, refreshToken, now)
-}
-
-// MFAStepUp verifies a TOTP code for an already-authenticated session and
-// returns a fresh access token with MFAVerifiedAt stamped. The refresh token is
-// unchanged; the caller should update the access cookie without touching the
-// refresh cookie.
-func (service *Service) MFAStepUp(contextValue context.Context, principalID, accessTokenID, code, requestIP, userAgent, requestID string) (TokenPair, error) {
-	principalID = strings.ToLower(strings.TrimSpace(principalID))
-	code = strings.TrimSpace(code)
-	if !isUUID(principalID) {
-		return TokenPair{}, apperrors.New(apperrors.CodeUnauthorized, "authenticated principal is invalid")
-	}
-	if !validTOTPCode(code) && len(code) < 6 {
-		return TokenPair{}, apperrors.New(apperrors.CodeInvalidArgument, "authenticator code is required")
-	}
-	newAccessID, err := service.newID()
-	if err != nil {
-		return TokenPair{}, err
-	}
-	now := service.now().UTC()
-	session, err := service.store.PerformMFAStepUp(contextValue, MFAStepUpCommand{
-		PrincipalID:   principalID,
-		AccessTokenID: strings.TrimSpace(accessTokenID),
-		Code:          code,
-		NewAccessID:   newAccessID,
-		ExpiresAt:     now.Add(service.accessTokenLifetime),
-		RequestIP:     strings.TrimSpace(requestIP),
-		UserAgent:     strings.TrimSpace(userAgent),
-		RequestID:     strings.TrimSpace(requestID),
-	})
-	if err != nil {
-		return TokenPair{}, err
-	}
-	accessToken, claims, err := service.signer.Issue(session.PrincipalID, newAccessID, now, service.accessTokenLifetime, session.MFAVerifiedAt)
-	if err != nil {
-		return TokenPair{}, fmt.Errorf("issue step-up access token: %w", err)
-	}
-	return TokenPair{
-		AccessToken:          accessToken,
-		AccessTokenExpiresAt: time.Unix(claims.ExpiresAt, 0).UTC(),
-	}, nil
 }
 
 // Refresh atomically rotates a refresh bearer and detects replay in the store.
@@ -594,7 +408,7 @@ func (service *Service) ResetPassword(contextValue context.Context, token, passw
 }
 
 // ValidateAccessToken checks the durable session state after cryptographic JWS
-// validation. Logout, reset, and MFA changes therefore take effect before a
+// validation. Logout and reset therefore take effect before a
 // short-lived access assertion naturally expires.
 func (service *Service) ValidateAccessToken(contextValue context.Context, principalID, tokenID string) error {
 	principalID = strings.ToLower(strings.TrimSpace(principalID))
@@ -605,74 +419,11 @@ func (service *Service) ValidateAccessToken(contextValue context.Context, princi
 	return service.store.ValidateAccessToken(contextValue, principalID, tokenID)
 }
 
-// BeginTOTP creates a pending encrypted factor and returns its one-time seed
-// only to the authenticated principal so a client can render a QR URI locally.
-func (service *Service) BeginTOTP(contextValue context.Context, principalID, label string) (string, string, error) {
-	principalID = strings.ToLower(strings.TrimSpace(principalID))
-	label = strings.TrimSpace(label)
-	if !isUUID(principalID) {
-		return "", "", apperrors.New(apperrors.CodeUnauthorized, "authenticated principal is invalid")
-	}
-	if length := len([]rune(label)); length < 1 || length > 120 {
-		return "", "", apperrors.New(apperrors.CodeInvalidArgument, "factor label must contain between 1 and 120 characters")
-	}
-	factorID, err := service.newID()
-	if err != nil {
-		return "", "", err
-	}
-	secret, err := domain.NewTOTPSecret()
-	if err != nil {
-		return "", "", err
-	}
-	if err := service.store.BeginTOTP(contextValue, TOTPEnrollment{
-		FactorID: factorID, PrincipalID: principalID, Label: label, Secret: secret,
-	}); err != nil {
-		return "", "", err
-	}
-	return factorID, secret, nil
-}
-
-// ActivateTOTP verifies a pending factor and returns one-time recovery codes.
-func (service *Service) ActivateTOTP(contextValue context.Context, principalID, factorID, code string) ([]string, error) {
-	principalID = strings.ToLower(strings.TrimSpace(principalID))
-	factorID = strings.ToLower(strings.TrimSpace(factorID))
-	if !isUUID(principalID) || !isUUID(factorID) {
-		return nil, apperrors.New(apperrors.CodeInvalidArgument, "principal and factor IDs must be UUIDs")
-	}
-	if !validTOTPCode(code) {
-		return nil, apperrors.New(apperrors.CodeInvalidArgument, "TOTP code must contain six digits")
-	}
-	return service.store.ActivateTOTP(contextValue, TOTPActivation{PrincipalID: principalID, FactorID: factorID, Code: code})
-}
-
-// DisableTOTP deactivates a factor after one valid current TOTP proof.
-func (service *Service) DisableTOTP(contextValue context.Context, principalID, factorID, code string) error {
-	principalID = strings.ToLower(strings.TrimSpace(principalID))
-	factorID = strings.ToLower(strings.TrimSpace(factorID))
-	if !isUUID(principalID) || !isUUID(factorID) {
-		return apperrors.New(apperrors.CodeInvalidArgument, "principal and factor IDs must be UUIDs")
-	}
-	if !validTOTPCode(code) {
-		return apperrors.New(apperrors.CodeInvalidArgument, "TOTP code must contain six digits")
-	}
-	return service.store.DisableTOTP(contextValue, TOTPDisable{PrincipalID: principalID, FactorID: factorID, Code: code})
-}
-
-// freshMFA drops an MFA stamp older than the 15-minute window the signer accepts, so a refresh
-// after that window issues a token without MFA claims (elevated writes then need a step-up)
-// instead of failing after the refresh token was already rotated.
-func freshMFA(at *time.Time, now time.Time) *time.Time {
-	if at == nil || now.Sub(*at) > 15*time.Minute {
-		return nil
-	}
-	return at
-}
-
 func (service *Service) issueTokenPair(session Session, accessTokenID, refreshToken string, now time.Time) (TokenPair, error) {
 	if session.PrincipalID == "" || accessTokenID == "" {
 		return TokenPair{}, fmt.Errorf("identity store returned an incomplete session")
 	}
-	accessToken, claims, err := service.signer.Issue(session.PrincipalID, accessTokenID, now, service.accessTokenLifetime, freshMFA(session.MFAVerifiedAt, now))
+	accessToken, claims, err := service.signer.Issue(session.PrincipalID, accessTokenID, now, service.accessTokenLifetime)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("issue access token: %w", err)
 	}
@@ -743,19 +494,6 @@ func isUUID(value string) bool {
 		}
 		//nolint:staticcheck // QF1001: the negated-range form reads more clearly for character validation
 		if !(character >= '0' && character <= '9') && !(character >= 'a' && character <= 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-func validTOTPCode(code string) bool {
-	code = strings.TrimSpace(code)
-	if len(code) != 6 {
-		return false
-	}
-	for _, character := range code {
-		if character < '0' || character > '9' {
 			return false
 		}
 	}

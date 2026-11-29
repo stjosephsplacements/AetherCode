@@ -4,7 +4,7 @@ import { Plus } from "@phosphor-icons/react/ssr";
 import { type ReactNode, useState } from "react";
 import { ActionForm, type ActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 
 /** A "+ Add" button that opens its form in a dialog and closes it once the save goes through. */
 export function AddDialog({
@@ -36,15 +36,9 @@ export function AddDialog({
           {label}
         </Button>
       </DialogTrigger>
-      <DialogContent title={title} description={description} className="w-[min(92vw,560px)]">
-        <div className="min-h-0 overflow-y-auto px-6 py-5">
-          <ActionForm
-            action={action}
-            submitLabel={submitLabel}
-            className="[&>button[type=submit]]:flex [&>button[type=submit]]:w-full"
-            submitClassName="flex w-full"
-            onSuccess={() => setOpen(false)}
-          >
+      <DialogContent title={title} description={description}>
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={action} submitLabel={submitLabel} onSuccess={() => setOpen(false)} {...modalForm}>
             {children}
           </ActionForm>
         </div>

@@ -25,38 +25,21 @@ import (
 // authentication change records a security event and an outbox event in the
 // same database transaction as the durable state change.
 type Postgres struct {
-	pool          *pgxpool.Pool
-	outbox        *messaging.OutboxStore
-	mfaMasterKeys map[string][]byte
-	mfaKeyRef     string
+	pool   *pgxpool.Pool
+	outbox *messaging.OutboxStore
 }
 
 // NewPostgres creates the database adapter and validates its fixed outbox
 // target before the service begins serving requests.
-func NewPostgres(pool *pgxpool.Pool, mfaMasterKeys map[string][]byte, mfaKeyReference string) (*Postgres, error) {
+func NewPostgres(pool *pgxpool.Pool) (*Postgres, error) {
 	if pool == nil {
 		return nil, fmt.Errorf("identity database pool is required")
-	}
-	mfaKeyReference = strings.TrimSpace(mfaKeyReference)
-	if mfaKeyReference == "" || len(mfaMasterKeys) == 0 {
-		return nil, fmt.Errorf("identity MFA key reference and master-key set are required")
-	}
-	keySet := make(map[string][]byte, len(mfaMasterKeys))
-	for reference, key := range mfaMasterKeys {
-		reference = strings.TrimSpace(reference)
-		if reference == "" || len(key) != 32 {
-			return nil, fmt.Errorf("identity MFA master-key set contains an invalid key")
-		}
-		keySet[reference] = append([]byte(nil), key...)
-	}
-	if _, found := keySet[mfaKeyReference]; !found {
-		return nil, fmt.Errorf("identity MFA current key reference is not configured")
 	}
 	outbox, err := messaging.NewOutboxStore(pool, "app.outbox_events")
 	if err != nil {
 		return nil, fmt.Errorf("create identity outbox store: %w", err)
 	}
-	return &Postgres{pool: pool, outbox: outbox, mfaMasterKeys: keySet, mfaKeyRef: mfaKeyReference}, nil
+	return &Postgres{pool: pool, outbox: outbox}, nil
 }
 
 // Ping reports whether the service-owned database can accept requests.
@@ -287,25 +270,6 @@ func (repository *Postgres) Authenticate(contextValue context.Context, command a
 	`, principal.ID); err != nil {
 		return app.Session{}, fmt.Errorf("update authenticated principal: %w", err)
 	}
-	if err := lockPrincipalMFAState(contextValue, transaction, principal.ID); err != nil {
-		return app.Session{}, err
-	}
-	hasMFA, err := hasActiveMFAFactor(contextValue, transaction, principal.ID)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if hasMFA {
-		if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-			PrincipalID: principal.ID, TenantID: command.TenantID, EventType: "identity.mfa.challenge_required.v1", Outcome: "success",
-			RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent,
-		}); err != nil {
-			return app.Session{}, err
-		}
-		if err := transaction.Commit(contextValue); err != nil {
-			return app.Session{}, fmt.Errorf("commit password-verified MFA challenge: %w", err)
-		}
-		return app.Session{PrincipalID: principal.ID, TenantID: command.TenantID, AuthzRevision: 1, MFARequired: true}, nil
-	}
 	if err := createRefreshSession(contextValue, transaction, refreshSessionCommand{
 		PrincipalID: principal.ID, TenantID: command.TenantID, FamilyID: command.RefreshFamilyID,
 		TokenID: command.RefreshTokenID, TokenHash: command.RefreshTokenHash, ExpiresAt: command.RefreshExpiresAt,
@@ -418,7 +382,6 @@ func (repository *Postgres) RotateRefresh(contextValue context.Context, command 
 		PrincipalID:   refresh.PrincipalID,
 		TenantID:      refresh.TenantID,
 		AuthzRevision: refresh.AuthzRevision,
-		MFAVerifiedAt: refresh.MFAVerifiedAt,
 	}, nil
 }
 
@@ -673,352 +636,6 @@ func (repository *Postgres) ValidateAccessToken(contextValue context.Context, pr
 	return nil
 }
 
-// CreateMFAChallenge records a short-lived one-time bearer hash after the
-// password phase succeeded. It does not create a refresh family yet.
-func (repository *Postgres) CreateMFAChallenge(contextValue context.Context, command app.MFAChallenge) error {
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("begin MFA challenge creation: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-	if err := lockPrincipalMFAState(contextValue, transaction, command.PrincipalID); err != nil {
-		return err
-	}
-	hasMFA, err := hasActiveMFAFactor(contextValue, transaction, command.PrincipalID)
-	if err != nil {
-		return err
-	}
-	if !hasMFA {
-		return unauthorized("MFA challenge is invalid")
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_login_challenges
-		SET consumed_at = clock_timestamp(), version = version + 1
-		WHERE principal_id = $1 AND consumed_at IS NULL
-	`, command.PrincipalID); err != nil {
-		return fmt.Errorf("retire prior MFA challenges: %w", err)
-	}
-	if _, err := transaction.Exec(contextValue, `
-		INSERT INTO identity.mfa_login_challenges (
-			id, principal_id, tenant_id, token_hash, expires_at, request_ip, user_agent
-		) VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, NULLIF($6, '')::inet, NULLIF($7, ''))
-	`, command.ID, command.PrincipalID, command.TenantID, command.TokenHash, command.ExpiresAt.UTC(),
-		command.RequestIP, truncate(command.UserAgent, 512)); err != nil {
-		return fmt.Errorf("store MFA login challenge: %w", err)
-	}
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: command.PrincipalID, TenantID: command.TenantID, EventType: "identity.mfa.challenge_created.v1", Outcome: "success",
-		RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent,
-	}); err != nil {
-		return err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return fmt.Errorf("commit MFA challenge creation: %w", err)
-	}
-	return nil
-}
-
-// CompleteMFAChallenge accepts one valid active TOTP or unused recovery code,
-// consumes the challenge, and only then creates a durable session family.
-func (repository *Postgres) CompleteMFAChallenge(contextValue context.Context, command app.MFAChallengeCompletion) (app.Session, error) {
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return app.Session{}, fmt.Errorf("begin MFA challenge completion: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-	challenge, found, err := lockMFAChallenge(contextValue, transaction, command.ChallengeTokenHash)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if !found || challenge.ConsumedAt != nil || !challenge.ExpiresAt.After(time.Now().UTC()) || challenge.FailureCount >= 5 {
-		return app.Session{}, unauthorized("MFA challenge is invalid")
-	}
-	if err := lockPrincipalMFAState(contextValue, transaction, challenge.PrincipalID); err != nil {
-		return app.Session{}, err
-	}
-	factors, err := lockActiveMFAFactors(contextValue, transaction, challenge.PrincipalID)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if len(factors) == 0 {
-		return app.Session{}, unauthorized("MFA challenge is invalid")
-	}
-	verifiedFactorID, verifiedByRecovery, err := repository.verifyMFAProof(contextValue, transaction, factors, command.Code)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if verifiedFactorID == "" {
-		if _, err := transaction.Exec(contextValue, `
-			UPDATE identity.mfa_login_challenges
-			SET failure_count = failure_count + 1,
-				consumed_at = CASE WHEN failure_count + 1 >= 5 THEN clock_timestamp() ELSE consumed_at END,
-				version = version + 1
-			WHERE id = $1 AND consumed_at IS NULL
-		`, challenge.ID); err != nil {
-			return app.Session{}, fmt.Errorf("record MFA challenge failure: %w", err)
-		}
-		if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-			PrincipalID: challenge.PrincipalID, TenantID: challenge.TenantID, EventType: "identity.mfa.challenge.v1", Outcome: "failure",
-			RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent,
-			Metadata: map[string]string{"reason": "invalid_proof"},
-		}); err != nil {
-			return app.Session{}, err
-		}
-		if err := transaction.Commit(contextValue); err != nil {
-			return app.Session{}, fmt.Errorf("commit invalid MFA proof audit: %w", err)
-		}
-		return app.Session{}, unauthorized("MFA challenge is invalid")
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_login_challenges
-		SET consumed_at = clock_timestamp(), version = version + 1
-		WHERE id = $1 AND consumed_at IS NULL
-	`, challenge.ID); err != nil {
-		return app.Session{}, fmt.Errorf("consume MFA challenge: %w", err)
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_factors
-		SET last_used_at = clock_timestamp(), version = version + 1
-		WHERE id = $1
-	`, verifiedFactorID); err != nil {
-		return app.Session{}, fmt.Errorf("mark MFA factor used: %w", err)
-	}
-	mfaVerifiedAt := time.Now().UTC()
-	if err := createRefreshSession(contextValue, transaction, refreshSessionCommand{
-		PrincipalID: challenge.PrincipalID, TenantID: challenge.TenantID, FamilyID: command.RefreshFamilyID,
-		TokenID: command.RefreshTokenID, TokenHash: command.RefreshTokenHash, ExpiresAt: command.RefreshExpiresAt,
-		AccessTokenID: command.AccessTokenID, AccessExpiresAt: command.AccessExpiresAt, UserAgent: command.UserAgent,
-		MFAVerifiedAt: &mfaVerifiedAt,
-	}); err != nil {
-		return app.Session{}, err
-	}
-	metadata := map[string]string{"proof": "totp"}
-	if verifiedByRecovery {
-		metadata["proof"] = "recovery_code"
-	}
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: challenge.PrincipalID, TenantID: challenge.TenantID, EventType: "identity.mfa.challenge_completed.v1", Outcome: "success",
-		RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent, Metadata: metadata,
-	}); err != nil {
-		return app.Session{}, err
-	}
-	payload, err := json.Marshal(struct {
-		PrincipalID string `json:"principal_id"`
-		FamilyID    string `json:"refresh_family_id"`
-	}{PrincipalID: challenge.PrincipalID, FamilyID: command.RefreshFamilyID})
-	if err != nil {
-		return app.Session{}, fmt.Errorf("encode MFA session event: %w", err)
-	}
-	if err := repository.enqueue(contextValue, transaction, challenge.PrincipalID, "identity.session.created.v1", payload); err != nil {
-		return app.Session{}, err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return app.Session{}, fmt.Errorf("commit MFA challenge completion: %w", err)
-	}
-	return app.Session{PrincipalID: challenge.PrincipalID, TenantID: challenge.TenantID, AuthzRevision: 1}, nil
-}
-
-// PerformMFAStepUp verifies a TOTP code against the principal's active factors,
-// stamps the current refresh session family with mfa_verified_at, and registers
-// a new access token session. The caller should replace only the access cookie.
-func (repository *Postgres) PerformMFAStepUp(contextValue context.Context, command app.MFAStepUpCommand) (app.Session, error) {
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return app.Session{}, fmt.Errorf("begin MFA step-up: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-
-	// Find the session family for this access token and lock it.
-	var familyID, principalID, tenantID string
-	var authzRevision int64
-	err = transaction.QueryRow(contextValue, `
-		SELECT s.family_id, f.principal_id, COALESCE(f.tenant_id::text, ''), f.authz_revision
-		FROM identity.access_token_sessions AS s
-		JOIN identity.refresh_session_families AS f ON f.id = s.family_id
-		WHERE s.token_id = $1 AND s.principal_id = $2
-		  AND s.revoked_at IS NULL AND f.state = 'active' AND f.expires_at > clock_timestamp()
-		FOR UPDATE OF f
-	`, command.AccessTokenID, command.PrincipalID).Scan(&familyID, &principalID, &tenantID, &authzRevision)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return app.Session{}, apperrors.New(apperrors.CodeUnauthorized, "session is invalid")
-	}
-	if err != nil {
-		return app.Session{}, fmt.Errorf("lock step-up session family: %w", err)
-	}
-
-	if err := lockPrincipalMFAState(contextValue, transaction, principalID); err != nil {
-		return app.Session{}, err
-	}
-	factors, err := lockActiveMFAFactors(contextValue, transaction, principalID)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if len(factors) == 0 {
-		return app.Session{}, apperrors.New(apperrors.CodeForbidden, "no active MFA factor configured")
-	}
-	verifiedFactorID, _, err := repository.verifyMFAProof(contextValue, transaction, factors, command.Code)
-	if err != nil {
-		return app.Session{}, err
-	}
-	if verifiedFactorID == "" {
-		if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-			PrincipalID: principalID, TenantID: tenantID, EventType: "identity.mfa.stepup.v1", Outcome: "failure",
-			RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent,
-			Metadata: map[string]string{"reason": "invalid_proof"},
-		}); err != nil {
-			return app.Session{}, err
-		}
-		if err := transaction.Commit(contextValue); err != nil {
-			return app.Session{}, fmt.Errorf("commit invalid step-up proof audit: %w", err)
-		}
-		return app.Session{}, apperrors.New(apperrors.CodeUnauthorized, "authenticator code is incorrect")
-	}
-
-	now := time.Now().UTC()
-
-	// Stamp the family so future token rotations preserve the MFA verification time.
-	metaRaw := map[string]any{"mfa_verified_at_unix": now.Unix()}
-	updatedMeta, err := json.Marshal(metaRaw)
-	if err != nil {
-		return app.Session{}, fmt.Errorf("encode step-up family metadata: %w", err)
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.refresh_session_families
-		SET metadata = metadata || $2::jsonb, last_seen_at = clock_timestamp(), version = version + 1
-		WHERE id = $1 AND state = 'active'
-	`, familyID, updatedMeta); err != nil {
-		return app.Session{}, fmt.Errorf("stamp step-up family: %w", err)
-	}
-
-	// Register the new access token session so ValidateAccessToken accepts it.
-	if _, err := transaction.Exec(contextValue, `
-		INSERT INTO identity.access_token_sessions (token_id, family_id, principal_id, expires_at)
-		VALUES ($1, $2, $3, $4)
-	`, command.NewAccessID, familyID, principalID, command.ExpiresAt.UTC()); err != nil {
-		return app.Session{}, fmt.Errorf("register step-up access token: %w", err)
-	}
-
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_factors SET last_used_at = clock_timestamp(), version = version + 1 WHERE id = $1
-	`, verifiedFactorID); err != nil {
-		return app.Session{}, fmt.Errorf("mark step-up factor used: %w", err)
-	}
-
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: principalID, TenantID: tenantID, EventType: "identity.mfa.stepup.v1", Outcome: "success",
-		RequestID: command.RequestID, IPAddress: command.RequestIP, UserAgent: command.UserAgent,
-	}); err != nil {
-		return app.Session{}, err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return app.Session{}, fmt.Errorf("commit MFA step-up: %w", err)
-	}
-	return app.Session{PrincipalID: principalID, TenantID: tenantID, AuthzRevision: authzRevision, MFAVerifiedAt: &now}, nil
-}
-
-type mfaChallengeRecord struct {
-	ID           string
-	PrincipalID  string
-	TenantID     string
-	ExpiresAt    time.Time
-	ConsumedAt   *time.Time
-	FailureCount int
-}
-
-func lockMFAChallenge(contextValue context.Context, transaction pgx.Tx, tokenHash []byte) (mfaChallengeRecord, bool, error) {
-	var challenge mfaChallengeRecord
-	err := transaction.QueryRow(contextValue, `
-		SELECT id, principal_id, COALESCE(tenant_id::text, ''), expires_at, consumed_at, failure_count
-		FROM identity.mfa_login_challenges
-		WHERE token_hash = $1
-		FOR UPDATE
-	`, tokenHash).Scan(
-		&challenge.ID, &challenge.PrincipalID, &challenge.TenantID, &challenge.ExpiresAt, &challenge.ConsumedAt, &challenge.FailureCount,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return mfaChallengeRecord{}, false, nil
-	}
-	if err != nil {
-		return mfaChallengeRecord{}, false, fmt.Errorf("lock MFA login challenge: %w", err)
-	}
-	return challenge, true, nil
-}
-
-func lockPrincipalMFAState(contextValue context.Context, transaction pgx.Tx, principalID string) error {
-	if _, err := transaction.Exec(contextValue, `
-		SELECT pg_advisory_xact_lock(hashtextextended($1, 814219))
-	`, principalID); err != nil {
-		return fmt.Errorf("lock principal MFA state: %w", err)
-	}
-	return nil
-}
-
-func hasActiveMFAFactor(contextValue context.Context, transaction pgx.Tx, principalID string) (bool, error) {
-	var found bool
-	if err := transaction.QueryRow(contextValue, `
-		SELECT EXISTS (
-			SELECT 1 FROM identity.mfa_factors
-			WHERE principal_id = $1 AND factor_type = 'totp' AND status = 'active'
-		)
-	`, principalID).Scan(&found); err != nil {
-		return false, fmt.Errorf("check active MFA factors: %w", err)
-	}
-	return found, nil
-}
-
-func lockActiveMFAFactors(contextValue context.Context, transaction pgx.Tx, principalID string) ([]mfaFactor, error) {
-	rows, err := transaction.Query(contextValue, `
-		SELECT id, status, secret_ciphertext, encrypted_data_key, key_reference
-		FROM identity.mfa_factors
-		WHERE principal_id = $1 AND factor_type = 'totp' AND status = 'active'
-		ORDER BY id
-		FOR UPDATE
-	`, principalID)
-	if err != nil {
-		return nil, fmt.Errorf("lock active MFA factors: %w", err)
-	}
-	defer rows.Close()
-	factors := make([]mfaFactor, 0, 1)
-	for rows.Next() {
-		var factor mfaFactor
-		if err := rows.Scan(&factor.ID, &factor.Status, &factor.Ciphertext, &factor.EncryptedDataKey, &factor.KeyReference); err != nil {
-			return nil, fmt.Errorf("scan active MFA factor: %w", err)
-		}
-		factors = append(factors, factor)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active MFA factors: %w", err)
-	}
-	return factors, nil
-}
-
-func (repository *Postgres) verifyMFAProof(contextValue context.Context, transaction pgx.Tx, factors []mfaFactor, code string) (string, bool, error) {
-	for _, factor := range factors {
-		secret, err := repository.unprotectFactor(factor)
-		if err != nil {
-			return "", false, err
-		}
-		if domain.ValidateTOTP(secret, code, time.Now().UTC()) {
-			return factor.ID, false, nil
-		}
-	}
-	recoveryHash := domain.HashRecoveryCode(code)
-	for _, factor := range factors {
-		command, err := transaction.Exec(contextValue, `
-			UPDATE identity.mfa_recovery_codes
-			SET used_at = clock_timestamp()
-			WHERE factor_id = $1 AND code_hash = $2 AND used_at IS NULL
-		`, factor.ID, recoveryHash[:])
-		if err != nil {
-			return "", false, fmt.Errorf("consume MFA recovery code: %w", err)
-		}
-		if command.RowsAffected() == 1 {
-			return factor.ID, true, nil
-		}
-	}
-	return "", false, nil
-}
-
 type refreshSessionCommand struct {
 	PrincipalID     string
 	TenantID        string
@@ -1029,17 +646,10 @@ type refreshSessionCommand struct {
 	AccessTokenID   string
 	AccessExpiresAt time.Time
 	UserAgent       string
-	// MFAVerifiedAt records the time MFA was completed; stored in family metadata
-	// so RotateRefresh can propagate it into fresh access tokens.
-	MFAVerifiedAt *time.Time
 }
 
 func createRefreshSession(contextValue context.Context, transaction pgx.Tx, command refreshSessionCommand) error {
-	meta := map[string]any{"user_agent": truncate(command.UserAgent, 512)}
-	if command.MFAVerifiedAt != nil {
-		meta["mfa_verified_at_unix"] = command.MFAVerifiedAt.Unix()
-	}
-	metadata, err := json.Marshal(meta)
+	metadata, err := json.Marshal(map[string]any{"user_agent": truncate(command.UserAgent, 512)})
 	if err != nil {
 		return fmt.Errorf("encode refresh metadata: %w", err)
 	}
@@ -1063,256 +673,6 @@ func createRefreshSession(contextValue context.Context, transaction pgx.Tx, comm
 		return fmt.Errorf("create access-token session: %w", err)
 	}
 	return nil
-}
-
-// BeginTOTP envelope-encrypts a pending factor before it reaches PostgreSQL.
-// The plain seed remains only in the request process long enough for the
-// authenticated caller to encode a QR URI.
-func (repository *Postgres) BeginTOTP(contextValue context.Context, command app.TOTPEnrollment) error {
-	masterKey, found := repository.mfaMasterKeys[repository.mfaKeyRef]
-	if !found {
-		return fmt.Errorf("configured current MFA key is unavailable")
-	}
-	protected, err := domain.ProtectMFASecret(masterKey, command.Secret)
-	if err != nil {
-		return fmt.Errorf("protect TOTP enrollment secret: %w", err)
-	}
-	secretHash := domain.HashToken(command.Secret)
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("begin TOTP enrollment: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-	if err := lockPrincipalMFAState(contextValue, transaction, command.PrincipalID); err != nil {
-		return err
-	}
-	_, err = transaction.Exec(contextValue, `
-		INSERT INTO identity.mfa_factors (
-			id, principal_id, factor_type, label, secret_ciphertext,
-			encrypted_data_key, key_reference, secret_sha256, status
-		) VALUES ($1, $2, 'totp', $3, $4, $5, $6, $7, 'pending')
-	`, command.FactorID, command.PrincipalID, command.Label, protected.Ciphertext,
-		protected.EncryptedDataKey, repository.mfaKeyRef, secretHash[:])
-	if err != nil {
-		var postgresError *pgconn.PgError
-		if errors.As(err, &postgresError) && postgresError.Code == "23505" {
-			return apperrors.New(apperrors.CodeConflict, "an active factor with that label already exists")
-		}
-		return fmt.Errorf("store pending TOTP factor: %w", err)
-	}
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: command.PrincipalID, EventType: "identity.mfa.enrollment_started.v1", Outcome: "success",
-	}); err != nil {
-		return err
-	}
-	payload, err := json.Marshal(struct {
-		PrincipalID string `json:"principal_id"`
-		FactorID    string `json:"factor_id"`
-	}{PrincipalID: command.PrincipalID, FactorID: command.FactorID})
-	if err != nil {
-		return fmt.Errorf("encode TOTP enrollment event: %w", err)
-	}
-	if err := repository.enqueue(contextValue, transaction, command.PrincipalID, "identity.mfa.enrollment_started.v1", payload); err != nil {
-		return err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return fmt.Errorf("commit TOTP enrollment: %w", err)
-	}
-	return nil
-}
-
-// ActivateTOTP verifies the pending seed, activates it, and writes hashed
-// recovery codes in the same transaction. Raw recovery codes are returned
-// once and are never written to an event, log, or database field.
-func (repository *Postgres) ActivateTOTP(contextValue context.Context, command app.TOTPActivation) ([]string, error) {
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return nil, fmt.Errorf("begin TOTP activation: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-	if err := lockPrincipalMFAState(contextValue, transaction, command.PrincipalID); err != nil {
-		return nil, err
-	}
-	factor, found, err := lockMFAFactor(contextValue, transaction, command.PrincipalID, command.FactorID)
-	if err != nil {
-		return nil, err
-	}
-	if !found || factor.Status != "pending" {
-		return nil, apperrors.New(apperrors.CodeNotFound, "pending TOTP factor was not found")
-	}
-	secret, err := repository.unprotectFactor(factor)
-	if err != nil {
-		return nil, err
-	}
-	if !domain.ValidateTOTP(secret, command.Code, time.Now().UTC()) {
-		if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-			PrincipalID: command.PrincipalID, EventType: "identity.mfa.activation.v1", Outcome: "failure",
-			Metadata: map[string]string{"reason": "invalid_totp"},
-		}); err != nil {
-			return nil, err
-		}
-		if err := transaction.Commit(contextValue); err != nil {
-			return nil, fmt.Errorf("commit invalid TOTP activation audit: %w", err)
-		}
-		return nil, unauthorized("TOTP code is invalid")
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_factors
-		SET status = 'active', verified_at = clock_timestamp(), last_used_at = clock_timestamp(), version = version + 1
-		WHERE id = $1 AND status = 'pending'
-	`, factor.ID); err != nil {
-		return nil, fmt.Errorf("activate TOTP factor: %w", err)
-	}
-	recoveryCodes := make([]string, 0, 10)
-	for range 10 {
-		code, codeErr := domain.NewRecoveryCode()
-		if codeErr != nil {
-			return nil, codeErr
-		}
-		hash := domain.HashRecoveryCode(code)
-		if _, err := transaction.Exec(contextValue, `
-			INSERT INTO identity.mfa_recovery_codes (factor_id, code_hash) VALUES ($1, $2)
-		`, factor.ID, hash[:]); err != nil {
-			return nil, fmt.Errorf("store MFA recovery code: %w", err)
-		}
-		recoveryCodes = append(recoveryCodes, code)
-	}
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: command.PrincipalID, EventType: "identity.mfa.enabled.v1", Outcome: "success",
-	}); err != nil {
-		return nil, err
-	}
-	payload, err := json.Marshal(struct {
-		PrincipalID string `json:"principal_id"`
-		FactorID    string `json:"factor_id"`
-	}{PrincipalID: command.PrincipalID, FactorID: factor.ID})
-	if err != nil {
-		return nil, fmt.Errorf("encode MFA enabled event: %w", err)
-	}
-	if err := repository.enqueue(contextValue, transaction, command.PrincipalID, "identity.mfa.enabled.v1", payload); err != nil {
-		return nil, err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return nil, fmt.Errorf("commit TOTP activation: %w", err)
-	}
-	return recoveryCodes, nil
-}
-
-// DisableTOTP marks an active factor disabled after a current valid proof and
-// revokes sessions so a security-sensitive factor change takes effect now.
-func (repository *Postgres) DisableTOTP(contextValue context.Context, command app.TOTPDisable) error {
-	transaction, err := repository.pool.BeginTx(contextValue, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("begin TOTP disable: %w", err)
-	}
-	defer func() { _ = transaction.Rollback(contextValue) }()
-	if err := lockPrincipalMFAState(contextValue, transaction, command.PrincipalID); err != nil {
-		return err
-	}
-	factor, found, err := lockMFAFactor(contextValue, transaction, command.PrincipalID, command.FactorID)
-	if err != nil {
-		return err
-	}
-	if !found || factor.Status != "active" {
-		return apperrors.New(apperrors.CodeNotFound, "active TOTP factor was not found")
-	}
-	secret, err := repository.unprotectFactor(factor)
-	if err != nil {
-		return err
-	}
-	if !domain.ValidateTOTP(secret, command.Code, time.Now().UTC()) {
-		if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-			PrincipalID: command.PrincipalID, EventType: "identity.mfa.disable.v1", Outcome: "failure",
-			Metadata: map[string]string{"reason": "invalid_totp"},
-		}); err != nil {
-			return err
-		}
-		if err := transaction.Commit(contextValue); err != nil {
-			return fmt.Errorf("commit invalid TOTP disable audit: %w", err)
-		}
-		return unauthorized("TOTP code is invalid")
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.mfa_factors
-		SET status = 'disabled', verified_at = NULL, version = version + 1
-		WHERE id = $1 AND status = 'active'
-	`, factor.ID); err != nil {
-		return fmt.Errorf("disable TOTP factor: %w", err)
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.refresh_session_families
-		SET state = 'revoked', revoked_at = clock_timestamp(), revoke_reason = 'mfa_factor_disabled', version = version + 1
-		WHERE principal_id = $1 AND state = 'active'
-	`, command.PrincipalID); err != nil {
-		return fmt.Errorf("revoke sessions after MFA disable: %w", err)
-	}
-	if _, err := transaction.Exec(contextValue, `
-		UPDATE identity.access_token_sessions
-		SET revoked_at = clock_timestamp(), revoke_reason = 'mfa_factor_disabled'
-		WHERE principal_id = $1 AND revoked_at IS NULL
-	`, command.PrincipalID); err != nil {
-		return fmt.Errorf("revoke access tokens after MFA disable: %w", err)
-	}
-	if err := repository.recordAuthEvent(contextValue, transaction, authEvent{
-		PrincipalID: command.PrincipalID, EventType: "identity.mfa.disabled.v1", Outcome: "success",
-	}); err != nil {
-		return err
-	}
-	payload, err := json.Marshal(struct {
-		PrincipalID string `json:"principal_id"`
-		FactorID    string `json:"factor_id"`
-	}{PrincipalID: command.PrincipalID, FactorID: factor.ID})
-	if err != nil {
-		return fmt.Errorf("encode MFA disabled event: %w", err)
-	}
-	if err := repository.enqueue(contextValue, transaction, command.PrincipalID, "identity.mfa.disabled.v1", payload); err != nil {
-		return err
-	}
-	if err := transaction.Commit(contextValue); err != nil {
-		return fmt.Errorf("commit TOTP disable: %w", err)
-	}
-	return nil
-}
-
-type mfaFactor struct {
-	ID               string
-	Status           string
-	Ciphertext       []byte
-	EncryptedDataKey []byte
-	KeyReference     string
-}
-
-func lockMFAFactor(contextValue context.Context, transaction pgx.Tx, principalID, factorID string) (mfaFactor, bool, error) {
-	var factor mfaFactor
-	err := transaction.QueryRow(contextValue, `
-		SELECT id, status, secret_ciphertext, encrypted_data_key, key_reference
-		FROM identity.mfa_factors
-		WHERE id = $1 AND principal_id = $2 AND factor_type = 'totp'
-		FOR UPDATE
-	`, factorID, principalID).Scan(
-		&factor.ID, &factor.Status, &factor.Ciphertext, &factor.EncryptedDataKey, &factor.KeyReference,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return mfaFactor{}, false, nil
-	}
-	if err != nil {
-		return mfaFactor{}, false, fmt.Errorf("lock TOTP factor: %w", err)
-	}
-	return factor, true, nil
-}
-
-func (repository *Postgres) unprotectFactor(factor mfaFactor) (string, error) {
-	masterKey, found := repository.mfaMasterKeys[factor.KeyReference]
-	if !found {
-		return "", fmt.Errorf("MFA key reference %q is not available", factor.KeyReference)
-	}
-	secret, err := domain.UnprotectMFASecret(masterKey, domain.ProtectedSecret{
-		Ciphertext: factor.Ciphertext, EncryptedDataKey: factor.EncryptedDataKey,
-	})
-	if err != nil {
-		return "", fmt.Errorf("decrypt TOTP factor: %w", err)
-	}
-	return secret, nil
 }
 
 type principalRecord struct {
@@ -1430,17 +790,14 @@ type refreshRecord struct {
 	UsedAt          *time.Time
 	RevokedAt       *time.Time
 	PrincipalStatus string
-	// MFAVerifiedAt is decoded from family.metadata["mfa_verified_at_unix"] when present.
-	MFAVerifiedAt *time.Time
 }
 
 func lockRefreshToken(contextValue context.Context, transaction pgx.Tx, tokenHash []byte) (refreshRecord, bool, error) {
 	var refresh refreshRecord
-	var familyMetadata []byte
 	err := transaction.QueryRow(contextValue, `
 		SELECT token.id, token.family_id, family.principal_id, COALESCE(family.tenant_id::text, ''),
 		       family.authz_revision, family.state, family.expires_at, token.expires_at,
-		       token.used_at, token.revoked_at, principal.status, family.metadata
+		       token.used_at, token.revoked_at, principal.status
 		FROM identity.refresh_tokens AS token
 		JOIN identity.refresh_session_families AS family ON family.id = token.family_id
 		JOIN identity.principals AS principal ON principal.id = family.principal_id
@@ -1449,25 +806,13 @@ func lockRefreshToken(contextValue context.Context, transaction pgx.Tx, tokenHas
 	`, tokenHash).Scan(
 		&refresh.TokenID, &refresh.FamilyID, &refresh.PrincipalID, &refresh.TenantID,
 		&refresh.AuthzRevision, &refresh.FamilyState, &refresh.FamilyExpiresAt, &refresh.TokenExpiresAt,
-		&refresh.UsedAt, &refresh.RevokedAt, &refresh.PrincipalStatus, &familyMetadata,
+		&refresh.UsedAt, &refresh.RevokedAt, &refresh.PrincipalStatus,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refreshRecord{}, false, nil
 	}
 	if err != nil {
 		return refreshRecord{}, false, fmt.Errorf("lock refresh token: %w", err)
-	}
-	if len(familyMetadata) > 0 {
-		var meta map[string]any
-		if err := json.Unmarshal(familyMetadata, &meta); err == nil {
-			if unixVal, ok := meta["mfa_verified_at_unix"]; ok {
-				// JSON numbers decode as float64.
-				if unixFloat, ok := unixVal.(float64); ok && unixFloat > 0 {
-					t := time.Unix(int64(unixFloat), 0).UTC()
-					refresh.MFAVerifiedAt = &t
-				}
-			}
-		}
 	}
 	return refresh, true, nil
 }

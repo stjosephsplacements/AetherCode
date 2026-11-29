@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp, type Setup } from "./seed";
-import { adminEmail, adminPassword, adminTotpSecret, dismissOnboarding, freshTotp } from "./support";
+import { adminEmail, adminPassword, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 let seed: Setup;
@@ -18,8 +18,6 @@ async function adminInCollege(page: Page): Promise<void> {
   await page.getByLabel("Roll number or username").fill(adminEmail);
   await page.locator("#password").fill(adminPassword);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await page.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await page.getByRole("button", { name: /verify and sign in/i }).click();
   await page.waitForURL("**/admin");
   await page.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
   await dismissOnboarding(page);
@@ -59,7 +57,7 @@ test("add a department, enrol a student and import a list", async ({ page, brows
   // Inside one college there is no college picker.
   await expect(dialog.getByRole("combobox", { name: "College" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create department" }).click();
-  await expect(page.getByRole("cell", { name: `UI Department ${run}` })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("listitem").filter({ hasText: `UI Department ${run}` })).toBeVisible({ timeout: 30_000 });
 
   // One student by hand.
   await page.goto("/staff/students");

@@ -1,12 +1,8 @@
-import { ArrowLeft, Scan } from "@phosphor-icons/react/ssr";
 import { Pager } from "@/components/staff/pager";
 import { paginate } from "@/lib/paginate";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
-import { panel } from "@/app/admin/_dashboard/panel";
-import { EmptyState, LoadError, PageHeader, Table } from "@/components/staff/page-header";
-import { Button } from "@/components/ui/button";
+import { LoadError, PageHeader, Table } from "@/components/staff/page-header";
 import { Badge } from "@/components/ui/card";
 import type { ExamResult, ExamVersionContent } from "@/lib/api-types";
 import { LiveRefresh } from "@/lib/client/realtime";
@@ -14,7 +10,8 @@ import { latestVersion } from "@/lib/server/exams";
 import { gateway } from "@/lib/server/gateway";
 import { requireCollege } from "@/lib/server/staff";
 import { listAllStudents } from "@/lib/server/students";
-import { cn, formatDateTime, formatScoreText } from "@/lib/utils";
+import { formatDateTime, formatScoreText } from "@/lib/utils";
+import { Blank, Block, ExamHeader, Figures, examWrap } from "../exam-blocks";
 import { ExportButton } from "./export-button";
 
 export const metadata: Metadata = { title: "Results" };
@@ -50,73 +47,63 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const scores = rows.map((row) => Number(row.score));
   const maximum = rows[0] ? Number(rows[0].maximum_score) : 0;
   const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;
+  const out = (score: number) => (scores.length ? formatScoreText(score) : "-");
   return (
-    <div className="animate-enter">
+    <div className={examWrap}>
       <LiveRefresh topics={["grading"]} />
-      <Link href={`/staff/exams/${examId}`} className="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-        <ArrowLeft className="size-4" />
-        {version.title}
-      </Link>
-      <PageHeader
-        title="Results"
-        description="Scores update live as students finish. Best submission per question counts."
+      <ExamHeader examId={examId} version={version} tab="results" title="Results" meta="Scores update live as students finish. The best submission per question counts." />
+      <Figures
+        items={[
+          { label: "Assigned", value: assigned, note: "students with this exam" },
+          { label: "Graded", value: rows.length, note: "submitted attempts" },
+          { label: "Average", value: out(average), note: scores.length ? `out of ${formatScoreText(maximum)}` : "nothing graded yet" },
+          { label: "Highest", value: out(Math.max(0, ...scores)), note: scores.length ? `out of ${formatScoreText(maximum)}` : "nothing graded yet" },
+        ]}
+      />
+      <Block
+        title="Scores"
         actions={
           rows.length > 0 && (
-            <>
-              <Button asChild variant="secondary" size="sm">
-                <Link href={`/staff/exams/${examId}/similarity`}>
-                  <Scan />
-                  Similarity
-                </Link>
-              </Button>
-              <ExportButton
+            <ExportButton
               filename={`${version.title.replace(/[^A-Za-z0-9]+/g, "-")}-results.csv`}
               rows={[
                 ["roll_number", "score", "maximum_score", "status", "submitted_at"],
                 ...rows.map((row) => [row.roll, row.score, row.maximum_score, row.lifecycle_state, row.submitted_at ?? ""]),
               ]}
-              />
-            </>
+            />
           )
         }
-      />
-      <div className="mb-8 grid auto-rows-[minmax(120px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-        <FigureCard label="Assigned" value={String(assigned)} note="students with this exam" className="md:col-span-3 xl:col-span-3" />
-        <FigureCard label="Graded" value={String(rows.length)} note="submitted attempts" className="md:col-span-3 xl:col-span-3" />
-        <FigureCard
-          label="Average"
-          value={scores.length ? `${formatScoreText(average)} / ${formatScoreText(maximum)}` : "—"}
-          note="across graded attempts"
-          className="md:col-span-3 xl:col-span-3"
-        />
-        <FigureCard
-          label="Highest"
-          value={scores.length ? `${formatScoreText(Math.max(...scores))} / ${formatScoreText(maximum)}` : "—"}
-          note="top score"
-          className="md:col-span-3 xl:col-span-3"
-        />
-      </div>
-      {rows.length === 0 ? (
-        <EmptyState>No graded attempts yet.</EmptyState>
-      ) : (
-        <section aria-label="Exam results" className={cn(panel, "gap-3 p-0")}>
-        <Table head={["Roll number", "Score", "Status", "Submitted"]}>
-          {paged.rows.map((row) => (
-            <tr key={row.attempt_id}>
-              <td className="px-4 py-2.5 font-mono text-[13px] text-ink">{row.roll}</td>
-              <td className="px-4 py-2.5 font-mono tabular-nums text-ink">
-                {formatScoreText(Number(row.score))} / {formatScoreText(Number(row.maximum_score))}
-              </td>
-              <td className="px-4 py-2.5">
-                <Badge tone={row.lifecycle_state === "graded" ? "success" : "neutral"}>{row.lifecycle_state}</Badge>
-              </td>
-              <td className="px-4 py-2.5 text-ink-muted">{row.submitted_at ? formatDateTime(row.submitted_at) : "-"}</td>
-            </tr>
-          ))}
-        </Table>
-        </section>
-      )}
-      <Pager meta={paged} noun="attempts" />
+      >
+        {rows.length === 0 ? (
+          <Blank title="No graded attempts yet." className="border-t border-line">
+            Scores appear here as students hand in.
+          </Blank>
+        ) : (
+          <Table flush head={["Roll number", "Score", "Status", "Submitted"]}>
+            {paged.rows.map((row) => (
+              <tr key={row.attempt_id}>
+                <td className="px-4 py-2.5 font-mono text-[13px] text-ink">
+                  <Link href={`/staff/exams/${examId}/attempts/${row.attempt_id}`} className="underline underline-offset-4">
+                    {row.roll}
+                  </Link>
+                </td>
+                <td className="px-4 py-2.5 tabular-nums text-ink">
+                  {formatScoreText(Number(row.score))} / {formatScoreText(Number(row.maximum_score))}
+                </td>
+                <td className="px-4 py-2.5">
+                  <Badge tone={row.lifecycle_state === "graded" ? "success" : "neutral"}>{row.lifecycle_state}</Badge>
+                </td>
+                <td className="px-4 py-2.5 text-ink-muted">{row.submitted_at ? formatDateTime(row.submitted_at) : "-"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        {paged.pages > 1 && (
+          <div className="border-t border-line px-6 pb-3">
+            <Pager meta={paged} noun="attempts" />
+          </div>
+        )}
+      </Block>
     </div>
   );
 }

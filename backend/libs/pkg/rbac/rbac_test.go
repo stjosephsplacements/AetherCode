@@ -180,7 +180,7 @@ func TestHierarchy(t *testing.T) {
 	}
 }
 
-func TestCeilingAndStepUp(t *testing.T) {
+func TestCeiling(t *testing.T) {
 	t.Parallel()
 	actor := Actor{Effective: Of(fView, fRead, fManageRoles)}
 	if !WithinCeiling(testRules, actor, Of(fRead)) || WithinCeiling(testRules, actor, Of(fRead, fWrite)) {
@@ -188,8 +188,5 @@ func TestCeilingAndStepUp(t *testing.T) {
 	}
 	if !WithinCeiling(testRules, Actor{Owner: true}, All()) || !WithinCeiling(testRules, Actor{Effective: Of(fAdmin)}, Of(fSecret)) {
 		t.Fatal("owner and ADMINISTRATOR are above the ceiling")
-	}
-	if !NeedsStepUp(testRules, Of(fManageRoles)) || NeedsStepUp(testRules, Of(fRead)) {
-		t.Fatal("elevated flags need step-up")
 	}
 }

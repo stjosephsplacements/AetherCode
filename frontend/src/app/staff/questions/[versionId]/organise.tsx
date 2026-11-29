@@ -7,6 +7,8 @@ import { Field, FormMessage, type ActionState } from "@/components/staff/form";
 import { TagInput, type TagSuggestion } from "@/components/staff/tag-input";
 import { cleanTags } from "@/components/staff/question-wizard/model";
 import { Button } from "@/components/ui/button";
+import { fieldStyles } from "@/lib/field-styles";
+import { cn } from "@/lib/utils";
 import type { CategoryRef } from "@/lib/api-types";
 import { saveOrganisation } from "../actions";
 
@@ -35,7 +37,7 @@ export function Organise({
   const changed = categoryId !== initial.categoryId || cleanTags(tags).join("\n") !== cleanTags(initial.tags).join("\n");
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
+    <div className={cn("space-y-4", fieldStyles)}>
       <Field label="Category" htmlFor="organise-category">
         <CategoryPicker
           id="organise-category"
@@ -48,15 +50,13 @@ export function Organise({
       <Field label="Tags" htmlFor="organise-tags">
         <TagInput id="organise-tags" value={tags} onChange={(next) => { setTags(next); setState({ error: null }); }} suggestions={tagSuggestions} />
       </Field>
-      <div className="flex items-center gap-3 lg:pt-[26px]">
-        <Button type="button" disabled={saving || !changed || !categoryId} onClick={() => startSaving(async () => setState(await saveOrganisation(questionId, versionId, categoryId, tags)))}>
+      <div className="flex items-center gap-3">
+        <Button type="button" variant="secondary" size="sm" disabled={saving || !changed || !categoryId} onClick={() => startSaving(async () => setState(await saveOrganisation(questionId, versionId, categoryId, tags)))}>
           {saving ? <CircleNotch className="animate-spin" /> : <Check />}
           Save
         </Button>
       </div>
-      <div className="lg:col-span-3">
-        <FormMessage state={state} />
-      </div>
+      <FormMessage state={state} />
     </div>
   );
 }

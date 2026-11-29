@@ -1,15 +1,15 @@
-import { ArrowSquareOut, CaretRight, Checks, Trash } from "@phosphor-icons/react/ssr";
+import { ArrowSquareOut, CaretRight, Trash } from "@phosphor-icons/react/ssr";
 import { Pager } from "@/components/staff/pager";
 import { paginate } from "@/lib/paginate";
 import Link from "next/link";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { ActionForm, TextInput } from "@/components/staff/form";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
+import { Blank, Figures } from "@/app/staff/exams/[examId]/exam-blocks";
 import { panel } from "@/app/admin/_dashboard/panel";
 import { EmptyState, PageHeader } from "@/components/staff/page-header";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, dialogFooter } from "@/components/ui/dialog";
 import type { CommunityPost, FeedItem, FeedKind, InterviewExperience } from "@/lib/api-types";
 import { cn, formatDateTime } from "@/lib/utils";
 import { ExperienceCard } from "@/app/student/(shell)/interviews/experience-card";
@@ -81,26 +81,24 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
       />
       {unreachable.length > 0 && <p role="alert" className="mb-4 text-sm text-warning">Could not load: {unreachable.join(", ")}.</p>}
 
-      <section aria-label="At a glance" className="mb-6 grid auto-rows-[minmax(120px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-        <FigureCard
-          label="Waiting for review"
-          value={String(queue.length)}
-          note={queue.length === 0 ? "interview experiences, all caught up" : "interview experiences from students"}
-          tone={queue.length > 0 ? "warn" : undefined}
-          className="md:col-span-3 xl:col-span-3"
+      <div className="mb-3">
+        <Figures
+          items={[
+            { label: "Waiting for review", value: queue.length, note: queue.length === 0 ? "all caught up" : "interview experiences from students" },
+            { label: "Published posts", value: published, note: `${posts.length - published} in draft` },
+            { label: "Open listings", value: counting, note: "live or coming up" },
+            { label: "Past listings", value: items.length - counting, note: "already ended" },
+          ]}
         />
-        <FigureCard label="Published posts" value={String(published)} note={`${posts.length - published} in draft`} className="md:col-span-3 xl:col-span-3" />
-        <FigureCard label="Open listings" value={String(counting)} note="live or coming up" className="md:col-span-3 xl:col-span-3" />
-        <FigureCard label="Past listings" value={String(items.length - counting)} note="already ended" className="md:col-span-3 xl:col-span-3" />
-      </section>
+      </div>
 
-      <nav aria-label="Community sections" className="mb-5 inline-flex flex-wrap rounded-control border border-line p-0.5 text-[13.5px]">
+      <nav aria-label="Community sections" className="mb-3 inline-flex max-w-full flex-wrap gap-1 rounded-[10px] border border-line bg-surface p-1 text-[13px]">
         {TABS.map((item) => (
           <Link
             key={item.id}
             href={href({ tab: item.id, kind: undefined })}
             aria-current={item.id === tab ? "page" : undefined}
-            className={cn("flex items-center gap-2 rounded-[calc(var(--radius-control)-2px)] px-4 py-1.5 transition-colors", item.id === tab ? "bg-hover font-medium text-ink" : "text-ink-muted hover:text-ink")}
+            className={cn("flex items-center gap-2 rounded-[7px] px-3.5 py-1.5 transition-colors", item.id === tab ? "bg-neon/10 font-medium text-ink shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-neon)_40%,transparent)]" : "text-ink-muted hover:bg-hover hover:text-ink")}
           >
             {item.label}
             {counts[item.id] > 0 && (
@@ -112,13 +110,11 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
 
       {tab === "interviews" &&
         (queue.length === 0 ? (
-          <div className="grid place-items-center gap-2 rounded-surface border border-dashed border-line-strong px-6 py-16 text-center">
-            <Checks aria-hidden className="size-6 text-success" />
-            <p className="text-[15px] font-medium text-ink">Nothing is waiting for approval</p>
-            <p className="text-sm text-ink-muted">New interview experiences from students show up here to approve or send back.</p>
+          <div className="rounded-panel border border-line bg-surface">
+            <Blank title="Nothing is waiting for approval">New interview experiences from students show up here to approve or send back.</Blank>
           </div>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface">
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
             {pagedQueue.rows.map(({ row: experience, college, authorName }) => {
               const [verdict, tone] = VERDICT[experience.verdict];
               const meta = [experience.experience_level, experience.drive_type, experience.year_of_interview, experience.package_offered].filter(Boolean).join(" · ");
@@ -141,16 +137,18 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
                     <DialogContent title={`${experience.company}, ${experience.role}`} description={meta || "Interview experience"} className="w-[min(94vw,760px)]">
                       <div className="min-h-0 space-y-5 overflow-y-auto p-6">
                         <ExperienceCard experience={{ ...experience, mine: false }} />
-                        <form action={reviewExperience} className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
+                        <form action={reviewExperience} className="space-y-4 border-t border-line pt-5">
                           <input type="hidden" name="id" value={experience.id} />
                           <input type="hidden" name="college_id" value={college.id} />
-                          <TextInput name="note" placeholder="Note to the author (optional)" maxLength={500} className="max-w-[360px]" aria-label="Note to the author" />
-                          <button type="submit" name="approve" value="true" className="h-10 rounded-control bg-brand px-4 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-hover">
-                            Approve
-                          </button>
-                          <button type="submit" name="approve" value="false" className="h-10 rounded-control bg-hover px-4 text-sm text-ink transition-colors hover:bg-line">
-                            Send back
-                          </button>
+                          <TextInput name="note" placeholder="Note to the author (optional)" maxLength={500} aria-label="Note to the author" />
+                          <div className={dialogFooter}>
+                            <Button type="submit" name="approve" value="false" variant="secondary">
+                              Send back
+                            </Button>
+                            <Button type="submit" name="approve" value="true">
+                              Approve
+                            </Button>
+                          </div>
                         </form>
                       </div>
                     </DialogContent>
@@ -166,7 +164,7 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
         (posts.length === 0 ? (
           <EmptyState>No posts yet. Write one with New post.</EmptyState>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface">
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
             {pagedPosts.rows.map(({ row: post, college, authorName }) => (
               <li key={post.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
                 <div className="min-w-0 flex-1">
@@ -209,14 +207,14 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
       {tab === "blogs" && <Pager meta={pagedPosts} noun="posts" />}
 
       {tab === "listings" && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <section aria-label="Fill from the web" className="grid gap-3 sm:grid-cols-2">
             {[
               { action: importContests, title: "Upcoming Codeforces contests", button: "Import contests", note: "Adds the next contests as contest listings." },
               { action: importIssues, title: "GitHub “good first issue”s", button: "Import issues", note: "Adds recently updated beginner issues as open-source listings." },
             ].map((source) => (
               <div key={source.title} className={cn(panel)}>
-                <p className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">{source.title}</p>
+                <p className="text-[12.5px] text-ink-muted">{source.title}</p>
                 <p className="mt-2 mb-3 text-[13px] text-ink-muted">{source.note} Run again any time; listings update, they do not duplicate.</p>
                 <ActionForm action={source.action} submitLabel={source.button} submitVariant="secondary" className="mt-auto">
                   {null}
@@ -242,7 +240,7 @@ export function CommunityView({ tab, kind, page, several, queue, posts, items, u
           {shownItems.length === 0 ? (
             <EmptyState>No listings here yet. Add one, or fill from the web above.</EmptyState>
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-surface border border-line bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
               {pagedItems.rows.map(({ row: item, college, authorName }) => {
                 const phase = PHASE[item.phase];
                 return (

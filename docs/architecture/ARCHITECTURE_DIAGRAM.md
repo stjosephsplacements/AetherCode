@@ -14,7 +14,7 @@ flowchart TB
     subgraph PlatformServices["3. Core Microservices (Go + gRPC)"]
         direction TB
         subgraph AuthAndOrg["Identity & Tenancy"]
-            Identity["Identity Service<br/>(AuthN, MFA, Tokens)"]
+            Identity["Identity Service<br/>(AuthN, Tokens)"]
             Tenant["Tenant Service<br/>(Colleges & Depts)"]
             UserSvc["User & RBAC Service<br/>(Role-bit Medallion AuthZ)"]
         end

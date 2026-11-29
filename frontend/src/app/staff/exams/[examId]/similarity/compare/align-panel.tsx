@@ -28,7 +28,7 @@ export function SimilarityAlignPanel({
       .catch((caught: Error) => setError(caught.message));
   }, [tenantId, versionId, examItemId, attemptA, attemptB]);
 
-  if (error) return <p className="mt-4 text-sm text-danger">{error}</p>;
-  if (!align) return <p className="mt-4 text-sm text-ink-muted">Loading token alignment…</p>;
+  if (error) return <p role="alert" className="rounded-[8px] bg-danger-soft px-4 py-3 text-sm text-danger">{error}</p>;
+  if (!align) return <p role="status" className="px-1 text-[13px] text-ink-muted">Loading token alignment</p>;
   return <SimilarityTokenViz align={align} />;
 }

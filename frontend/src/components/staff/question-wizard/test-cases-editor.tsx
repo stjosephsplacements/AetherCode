@@ -19,6 +19,7 @@ const lines = (value: string) => (value === "" ? 0 : value.replace(/\n$/, "").sp
 export function TestCasesEditor({ tests, onChange }: { tests: TestDraft[]; onChange: (tests: TestDraft[]) => void }) {
   const [selected, setSelected] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [replace, setReplace] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const index = Math.min(selected, tests.length - 1);
   const current = tests[index];
@@ -38,8 +39,10 @@ export function TestCasesEditor({ tests, onChange }: { tests: TestDraft[]; onCha
     if (fileInput.current) fileInput.current.value = "";
     if (!result.tests) return setUploadError(result.error);
     setUploadError(null);
-    onChange([...tests, ...result.tests]);
-    setSelected(tests.length);
+    // Adding keeps what was written; the untouched blank tests make way.
+    const kept = replace ? [] : tests.filter((test) => test.input.trim() !== "" || test.expected_output.trim() !== "");
+    onChange([...kept, ...result.tests]);
+    setSelected(kept.length);
   }
   function downloadTemplate() {
     const url = URL.createObjectURL(new Blob([testZipTemplate() as BlobPart], { type: "application/zip" }));
@@ -53,22 +56,22 @@ export function TestCasesEditor({ tests, onChange }: { tests: TestDraft[]; onCha
 
   return (
     <div className="space-y-3">
-      <div className="grid overflow-hidden rounded-surface border border-line bg-surface md:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="grid overflow-hidden rounded-panel border border-line bg-surface md:grid-cols-[260px_minmax(0,1fr)]">
         <div className="flex flex-col border-b border-line md:border-b-0 md:border-r">
-          <ul className="max-h-72 flex-1 divide-y divide-line overflow-y-auto md:max-h-[26rem]" aria-label="Tests">
+          <ul className="relative max-h-72 flex-1 divide-y divide-line overflow-y-auto md:max-h-[26rem]" aria-label="Tests">
             {tests.map((test, position) => (
               <li key={position}>
                 <button
                   type="button"
                   aria-current={position === index ? "true" : undefined}
                   onClick={() => setSelected(position)}
-                  className={cn("relative flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-hover", position === index && "bg-surface-2")}
+                  className={cn("relative flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-hover", position === index && "bg-neon/10 hover:bg-neon/10")}
                 >
-                  <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", position === index ? "bg-brand" : "bg-transparent")} />
+                  <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", position === index ? "bg-neon-text" : "bg-transparent")} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
                       Test {position + 1}
-                      <span className={cn("rounded-pill px-2 py-px font-mono text-[10.5px] uppercase tracking-[0.04em]", test.sample ? "bg-brand-soft text-brand-soft-ink" : "bg-hover text-ink-muted")}>
+                      <span className={cn("rounded-pill px-2 py-px text-[11px] font-medium", test.sample ? "bg-brand-soft text-brand-soft-ink" : "bg-hover text-ink-muted")}>
                         {test.sample ? "Sample" : "Hidden"}
                       </span>
                     </span>
@@ -100,6 +103,10 @@ export function TestCasesEditor({ tests, onChange }: { tests: TestDraft[]; onCha
               Template
             </Button>
           </div>
+          <label className="flex items-center gap-2 px-6 pb-2.5 text-[12px] text-ink-muted">
+            <Checkbox checked={replace} onCheckedChange={(checked) => setReplace(checked === true)} />
+            Upload replaces all tests
+          </label>
           {uploadError && <p role="alert" className="border-t border-line px-3 py-2 text-[12px] text-danger">{uploadError}</p>}
         </div>
 

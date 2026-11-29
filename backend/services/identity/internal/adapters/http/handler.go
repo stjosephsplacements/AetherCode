@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -35,16 +34,11 @@ type UseCases interface {
 	Login(context.Context, string, string, string, string, string, string) (app.TokenPair, error)
 	StartSSO(context.Context) (app.SSOStart, error)
 	CompleteSSO(context.Context, string, string, string, string, string) (app.TokenPair, error)
-	CompleteMFA(context.Context, string, string, string, string, string) (app.TokenPair, error)
-	MFAStepUp(context.Context, string, string, string, string, string, string) (app.TokenPair, error)
 	Refresh(context.Context, string, string, string, string) (app.TokenPair, error)
 	Logout(context.Context, string) error
 	RequestPasswordReset(context.Context, string, string, string) (string, error)
 	ResetPassword(context.Context, string, string, string, string) error
 	ChangePassword(context.Context, string, string, string, string, string) error
-	BeginTOTP(context.Context, string, string) (string, string, error)
-	ActivateTOTP(context.Context, string, string, string) ([]string, error)
-	DisableTOTP(context.Context, string, string, string) error
 	ValidateAccessToken(context.Context, string, string) error
 	GetPrincipal(context.Context, string) (*app.Principal, error)
 	DeletePrincipal(context.Context, app.DeletePrincipal) error
@@ -92,16 +86,11 @@ func NewHandler(serviceName string, service UseCases, readiness httpx.ReadinessF
 	mux.HandleFunc("POST /v1/auth/login", handler.login)
 	mux.HandleFunc("POST /v1/auth/sso/start", handler.startSSO)
 	mux.HandleFunc("POST /v1/auth/sso/callback", handler.completeSSO)
-	mux.HandleFunc("POST /v1/auth/mfa/verify-login", handler.completeMFA)
-	mux.HandleFunc("POST /v1/auth/mfa/step-up", handler.mfaStepUp)
 	mux.HandleFunc("POST /v1/auth/refresh", handler.refresh)
 	mux.HandleFunc("POST /v1/auth/logout", handler.logout)
 	mux.HandleFunc("POST /v1/auth/password-reset", handler.requestPasswordReset)
 	mux.HandleFunc("POST /v1/auth/password-reset/complete", handler.resetPassword)
 	mux.HandleFunc("POST /v1/auth/password", handler.changePassword)
-	mux.HandleFunc("POST /v1/auth/mfa/totp", handler.beginTOTP)
-	mux.HandleFunc("POST /v1/auth/mfa/totp/{factor_id}/activate", handler.activateTOTP)
-	mux.HandleFunc("DELETE /v1/auth/mfa/totp/{factor_id}", handler.disableTOTP)
 	mux.HandleFunc("GET /v1/principals/{id}", handler.getPrincipal)
 	mux.HandleFunc("DELETE /v1/principals/{id}", handler.deletePrincipal)
 	return handler, noStore(mux), nil
@@ -205,32 +194,6 @@ func (handler *Handler) login(writer http.ResponseWriter, request *http.Request)
 	}
 	pair, err := handler.service.Login(
 		request.Context(), identifier, body.Password, body.TenantID, clientIP(request), request.UserAgent(), requestID,
-	)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	httpx.WriteJSON(writer, http.StatusOK, pair)
-}
-
-type completeMFARequest struct {
-	ChallengeToken string `json:"mfa_challenge_token"`
-	Code           string `json:"code"`
-}
-
-func (handler *Handler) completeMFA(writer http.ResponseWriter, request *http.Request) {
-	var body completeMFARequest
-	if err := httpx.DecodeJSON(request, &body); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	requestID, err := database.NewUUIDv7()
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	pair, err := handler.service.CompleteMFA(
-		request.Context(), body.ChallengeToken, body.Code, clientIP(request), request.UserAgent(), requestID,
 	)
 	if err != nil {
 		httpx.WriteError(writer, err)
@@ -350,90 +313,6 @@ func (handler *Handler) resetPassword(writer http.ResponseWriter, request *http.
 	writer.WriteHeader(http.StatusNoContent)
 }
 
-type beginTOTPRequest struct {
-	Label string `json:"label"`
-}
-
-func (handler *Handler) beginTOTP(writer http.ResponseWriter, request *http.Request) {
-	principalID, err := handler.authenticatedPrincipal(request)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	var body beginTOTPRequest
-	if err := httpx.DecodeJSON(request, &body); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	factorID, secret, err := handler.service.BeginTOTP(request.Context(), principalID, body.Label)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	issuer := "AetherCode"
-	label := issuer + ":" + principalID
-	uri := "otpauth://totp/" + url.PathEscape(label) + "?secret=" + url.QueryEscape(secret) +
-		"&issuer=" + url.QueryEscape(issuer) + "&algorithm=SHA1&digits=6&period=30"
-	httpx.WriteJSON(writer, http.StatusCreated, struct {
-		FactorID string `json:"factor_id"`
-		Secret   string `json:"secret"`
-		URI      string `json:"otpauth_uri"`
-	}{FactorID: factorID, Secret: secret, URI: uri})
-}
-
-type totpCodeRequest struct {
-	Code string `json:"code"`
-}
-
-func (handler *Handler) activateTOTP(writer http.ResponseWriter, request *http.Request) {
-	principalID, err := handler.authenticatedPrincipal(request)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	factorID, err := httpx.ParseUUIDPathValue(request, "factor_id")
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	var body totpCodeRequest
-	if err := httpx.DecodeJSON(request, &body); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	recoveryCodes, err := handler.service.ActivateTOTP(request.Context(), principalID, factorID, body.Code)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	httpx.WriteJSON(writer, http.StatusOK, struct {
-		RecoveryCodes []string `json:"recovery_codes"`
-	}{RecoveryCodes: recoveryCodes})
-}
-
-func (handler *Handler) disableTOTP(writer http.ResponseWriter, request *http.Request) {
-	principalID, err := handler.authenticatedPrincipal(request)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	factorID, err := httpx.ParseUUIDPathValue(request, "factor_id")
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	var body totpCodeRequest
-	if err := httpx.DecodeJSON(request, &body); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	if err := handler.service.DisableTOTP(request.Context(), principalID, factorID, body.Code); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	writer.WriteHeader(http.StatusNoContent)
-}
-
 func (handler *Handler) getPrincipal(writer http.ResponseWriter, request *http.Request) {
 	principalID, err := httpx.ParseUUIDPathValue(request, "id")
 	if err != nil {
@@ -527,37 +406,6 @@ func (handler *Handler) authenticatedClaims(request *http.Request) (authn.Claims
 		return authn.Claims{}, apperrors.New(apperrors.CodeUnauthorized, "access token is invalid")
 	}
 	return claims, nil
-}
-
-type mfaStepUpRequest struct {
-	Code string `json:"code"`
-}
-
-func (handler *Handler) mfaStepUp(writer http.ResponseWriter, request *http.Request) {
-	claims, err := handler.authenticatedClaims(request)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	var body mfaStepUpRequest
-	if err := httpx.DecodeJSON(request, &body); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	requestID, err := database.NewUUIDv7()
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	pair, err := handler.service.MFAStepUp(
-		request.Context(), claims.Subject, claims.TokenID, body.Code,
-		clientIP(request), request.UserAgent(), requestID,
-	)
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	httpx.WriteJSON(writer, http.StatusOK, pair)
 }
 
 // clientIP returns the client address for rate limits and the audit log.
