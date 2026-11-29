@@ -5,6 +5,7 @@ import { Dialog as Primitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { fieldStyles } from "@/lib/field-styles";
 
 export const Dialog = Primitive.Root;
 export const DialogTrigger = Primitive.Trigger;
@@ -44,16 +45,6 @@ export function DialogCancel({ children = "Cancel" }: { children?: ReactNode }) 
 
 /** Spread onto an ActionForm inside a modal, for Cancel beside its submit button. */
 export const modalForm = { cancel: <DialogCancel />, footerClassName: dialogFooter };
-
-// Fields take the modal's own size and focus ring, whatever form is placed inside. Redesigned page forms share it.
-export const fieldStyles = [
-  "[&_input:not([type=number]):not([type=checkbox]):not([type=radio]):not([type=file])]:h-9",
-  "[&_input:not([type=checkbox]):not([type=radio])]:rounded-[8px] [&_input:not([type=checkbox]):not([type=radio])]:bg-canvas [&_input:not([type=checkbox]):not([type=radio])]:shadow-none",
-  "[&_textarea]:rounded-[8px] [&_textarea]:bg-canvas [&_textarea]:shadow-none",
-  "[&_button[role=combobox]]:h-9 [&_button[role=combobox]]:rounded-[8px] [&_button[role=combobox]]:bg-canvas",
-  "[&_input:focus]:border-ink-subtle [&_input:focus]:ring-2 [&_input:focus]:ring-ink/15",
-  "[&_textarea:focus]:border-ink-subtle [&_textarea:focus]:ring-2 [&_textarea:focus]:ring-ink/15",
-].join(" ");
 
 /** A centred modal: a plain title with one line of context. Radix handles Esc, focus trapping and returning focus. */
 export function DialogContent({

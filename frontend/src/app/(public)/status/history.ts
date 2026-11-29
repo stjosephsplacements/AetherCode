@@ -12,6 +12,13 @@ export const append = (samples: Sample[], next: Sample): Sample[] => [...samples
 
 export type Summary = { latest: Probe | null; passed: number; total: number; median: number | null; slowest: number | null };
 
+/** The middle of sorted times: the mean of the two middle ones when there are two. */
+function median(times: number[]): number | null {
+  if (times.length === 0) return null;
+  const middle = Math.floor(times.length / 2);
+  return times.length % 2 ? times[middle]! : Math.round((times[middle - 1]! + times[middle]!) / 2);
+}
+
 /** What a run of probes adds up to. Only successful, timed answers count towards the times. */
 export function tally(probes: Probe[]): Summary {
   const times = probes.flatMap((probe) => (probe.ok && probe.ms !== null ? [probe.ms] : [])).sort((a, b) => a - b);
@@ -19,7 +26,7 @@ export function tally(probes: Probe[]): Summary {
     latest: probes.at(-1) ?? null,
     passed: probes.filter((probe) => probe.ok).length,
     total: probes.length,
-    median: times[Math.floor(times.length / 2)] ?? null,
+    median: median(times),
     slowest: times.at(-1) ?? null,
   };
 }

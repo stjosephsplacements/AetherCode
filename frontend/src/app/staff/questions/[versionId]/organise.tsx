@@ -7,7 +7,7 @@ import { Field, FormMessage, type ActionState } from "@/components/staff/form";
 import { TagInput, type TagSuggestion } from "@/components/staff/tag-input";
 import { cleanTags } from "@/components/staff/question-wizard/model";
 import { Button } from "@/components/ui/button";
-import { fieldStyles } from "@/components/ui/dialog";
+import { fieldStyles } from "@/lib/field-styles";
 import { cn } from "@/lib/utils";
 import type { CategoryRef } from "@/lib/api-types";
 import { saveOrganisation } from "../actions";

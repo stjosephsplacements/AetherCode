@@ -12,7 +12,7 @@ import { type Step, Stepper } from "@/components/staff/stepper";
 import { type TagSuggestion, TagInput } from "@/components/staff/tag-input";
 import { Button } from "@/components/ui/button";
 import { card } from "@/app/admin/_dashboard/blocks";
-import { fieldStyles } from "@/components/ui/dialog";
+import { fieldStyles } from "@/lib/field-styles";
 import type { CategoryRef } from "@/lib/api-types";
 import type { Language } from "@/lib/languages";
 import { toPlatformMarkdown } from "@/lib/statement-format";

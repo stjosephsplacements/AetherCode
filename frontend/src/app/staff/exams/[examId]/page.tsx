@@ -6,7 +6,7 @@ import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { ActionForm, Field, Select, TextInput } from "@/components/staff/form";
 import { LoadError, PageHeader, Table } from "@/components/staff/page-header";
 import { Button } from "@/components/ui/button";
-import { fieldStyles } from "@/components/ui/dialog";
+import { fieldStyles } from "@/lib/field-styles";
 import type { ExamVersionContent, Page, QuestionDetail, QuestionVersion, SebPolicy } from "@/lib/api-types";
 import { assignmentTargets } from "@/lib/server/assignment-targets";
 import { latestVersion } from "@/lib/server/exams";

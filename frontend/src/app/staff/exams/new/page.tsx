@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
-import { fieldStyles } from "@/components/ui/dialog";
+import { fieldStyles } from "@/lib/field-styles";
 import { listPublishedPolicyVersions } from "@/lib/server/proctor-policies";
 import { requireCollege } from "@/lib/server/staff";
 import { cn } from "@/lib/utils";

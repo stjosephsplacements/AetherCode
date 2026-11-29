@@ -42,7 +42,11 @@ func Healthcheck(ctx context.Context, address string) error {
 		return fmt.Errorf("healthcheck request: %w", err)
 	}
 	// No proxy: the question is only ever for this container.
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	client := &http.Client{
+		Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
+		// A redirect is an answer other than 200, wherever it points.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)

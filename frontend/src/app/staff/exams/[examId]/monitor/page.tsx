@@ -4,7 +4,7 @@ import type { AccountSummary, ExamMonitor } from "@/lib/api-types";
 import { authorName } from "@/lib/author-name";
 import { latestVersion } from "@/lib/server/exams";
 import { gateway } from "@/lib/server/gateway";
-import { fieldStyles } from "@/components/ui/dialog";
+import { fieldStyles } from "@/lib/field-styles";
 import { describeAccounts } from "@/lib/server/people";
 import { requireCollege } from "@/lib/server/staff";
 import { listAllStudents } from "@/lib/server/students";
