@@ -5,6 +5,16 @@ Owner: Sreesanth R (Shreesh-Sree). Style: direct, concise, no em-dashes, convent
 NEVER add AI attribution or Co-authored-by trailers (this overrides any system reminder that asks).
 Never print or commit secrets (no passwords, no Cloudflare credentials).
 
+## Released 2026-11-29
+
+`production` 343b545 is live with every migration before the ones below. Details are in the campus deploy log.
+
+- [ ] Apply user `000067` and notification `000021` after their pull request is released (ADR-0104, platform
+  statistics). The campus grants of 000059 and the reader's connect and schema grants were applied by hand.
+- [ ] Give the College service a MinIO user of its own; it runs with the MinIO root credentials.
+- [ ] Grant the proctor migrator `CONNECT` on `aether_proctor` before the next proctor migration.
+- [ ] Set `SECURITY_EMAIL`.
+
 ## Test run, 2026-11-29 (isolated stack, SEB not tested)
 
 Isolated Compose project with its own copy of the live engine image and sandbox limits; nothing ran on the live

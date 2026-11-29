@@ -5,6 +5,33 @@ export type Release = { date: string; title: string; tags: ChangeTag[]; changes:
 /** Newest first. Written for students and staff, from the merged changes on GitHub. */
 export const RELEASES: Release[] = [
   {
+    date: "2026-11-29",
+    title: "A redesigned platform and guided exam setup",
+    tags: ["UI", "Platform", "Security", "Compilers"],
+    changes: [
+      "New design across the public site, the student pages, the staff console and the administrator console.",
+      "New navigation on the public site: a floating bar with wider menus that preview each page.",
+      "Setting up an exam is now four steps: details, questions, review and publish, then students. Drafts continue where you left them.",
+      "Pick several questions from the bank at once, with search and filters, and see the total marks as you go.",
+      "Before publishing, a checklist points out anything to fix, and publishing asks you to confirm.",
+      "A new exam form suggests the closing time and keeps what you typed if saving fails.",
+      "The questions page has clearer difficulty colours, shows folders only when you use them, and fits phones better.",
+      "Question writing tools from the intake app, including a statement preview, are now in the staff console.",
+      "Colleges can add their own branding beside AetherCode from the console.",
+      "A public status page shows how each part of the service is doing.",
+      "Sign-in no longer asks for authenticator codes.",
+      "Department staff and mentors now see the students of their own department or batch only.",
+      "Placement officers can see colleges, departments and batches.",
+      "Judging handles several submissions at once, with a higher submission limit for large exams.",
+      "Fixed a code run that could wait five minutes because its result was lost.",
+      "Fixed batch progress staying empty, report exports being refused and multiple-choice exams missing from some reports.",
+      "One-time passwords now stay on screen until you close the window that shows them.",
+      "Busy pages wait and try again instead of failing.",
+      "Fixed talent cards leaving out the student's name and dates, and form fields looking different on some pages.",
+      "The cookie notice is simpler.",
+    ],
+  },
+  {
     date: "2026-11-22",
     title: "Pear and Rich Black",
     tags: ["UI"],
