@@ -10,6 +10,10 @@ import (
 // maxJobTimeoutSeconds is one day: far above any job, far below what a time.Duration can hold.
 const maxJobTimeoutSeconds = 24 * 60 * 60
 
+// MaxConcurrency bounds jobs in flight per replica. A job in flight only waits on the engine, so this can sit well
+// above the replica's CPU count.
+const MaxConcurrency = 256
+
 // Runtime holds validated dispatcher configuration loaded from the environment.
 type Runtime struct {
 	Enabled         bool
@@ -66,8 +70,8 @@ func LoadRuntime() (Runtime, error) {
 		if r.EngineType != "stub" && r.EngineType != "aethercode" {
 			return Runtime{}, fmt.Errorf("dispatcher: JUDGE_ENGINE must be stub or aethercode, got %q", r.EngineType)
 		}
-		if r.Concurrency < 1 || r.Concurrency > 32 {
-			return Runtime{}, fmt.Errorf("dispatcher: JUDGE_WORKER_CONCURRENCY must be 1-32")
+		if r.Concurrency < 1 || r.Concurrency > MaxConcurrency {
+			return Runtime{}, fmt.Errorf("dispatcher: JUDGE_WORKER_CONCURRENCY must be 1-%d", MaxConcurrency)
 		}
 		if r.MaxPollAttempts < 1 || r.MaxPollAttempts > 10000 {
 			return Runtime{}, fmt.Errorf("dispatcher: JUDGE_MAX_POLL_ATTEMPTS must be 1-10000")

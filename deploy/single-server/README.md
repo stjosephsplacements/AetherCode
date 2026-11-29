@@ -237,7 +237,10 @@ administrator's drafts.
 named `LOADTEST-<run>`. Each student then signs in, starts the exam, loads
 the paper, autosaves, runs code, submits the question and ends the test. It
 prints p50/p95/p99 latency per step and the time Judge takes to return
-verdicts. Never run it during a real exam. Like `smoke.py`, it leaves its
+verdicts. Above 2000 students it splits itself into several generator
+processes that sit the same exam, and reports them as one (`--processes`). `--accounts FILE` keeps the
+imported students for the next run on the same stack, which skips the slowest
+part of setup; `--max-failures N` gives up on a run that is plainly failing. Never run it during a real exam. Like `smoke.py`, it leaves its
 data behind.
 
 ## Upgrades

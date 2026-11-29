@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 )
 
 type fakeStorage struct {
+	mu      sync.Mutex // a job writes and reads its objects side by side
 	objects map[string][]byte
 	putErr  error
 	// putFailAfter, when > 0, makes the (putFailAfter+1)th Put call fail
@@ -27,6 +29,8 @@ type fakeStorage struct {
 func newFakeStorage() *fakeStorage { return &fakeStorage{objects: make(map[string][]byte)} }
 
 func (s *fakeStorage) Get(_ context.Context, key string) (io.ReadCloser, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	data, ok := s.objects[key]
 	if !ok {
 		return nil, 0, errors.New("object not found")
@@ -35,6 +39,8 @@ func (s *fakeStorage) Get(_ context.Context, key string) (io.ReadCloser, int64, 
 }
 
 func (s *fakeStorage) Put(_ context.Context, key string, r io.Reader, _ int64, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.putCalls++
 	if s.putErr != nil {
 		return s.putErr
@@ -51,6 +57,8 @@ func (s *fakeStorage) Put(_ context.Context, key string, r io.Reader, _ int64, _
 }
 
 func (s *fakeStorage) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.objects, key)
 	s.deletedKeys = append(s.deletedKeys, key)
 	return nil

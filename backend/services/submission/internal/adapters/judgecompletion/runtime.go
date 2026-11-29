@@ -25,7 +25,9 @@ type Runtime struct {
 	BatchSize       uint32
 	LeaseSeconds    uint32
 	PollInterval    time.Duration
-	RPCTimeout      time.Duration
+	// Concurrency is how many pulled completions are recorded at once.
+	Concurrency int
+	RPCTimeout  time.Duration
 }
 
 // LoadRuntime refuses an enabled bridge without mutual TLS, a bounded lease,
@@ -73,18 +75,23 @@ func LoadRuntime(environment string) (Runtime, error) {
 	if length := len([]rune(runtime.ConsumerID)); length < 1 || length > 255 {
 		return Runtime{}, fmt.Errorf("JUDGE_COMPLETION_CONSUMER_ID must contain 1 to 255 characters")
 	}
-	if runtime.BatchSize, err = uint32Value("JUDGE_COMPLETION_BATCH_SIZE", 50, 1, 100); err != nil {
+	if runtime.BatchSize, err = uint32Value("JUDGE_COMPLETION_BATCH_SIZE", 100, 1, 100); err != nil {
 		return Runtime{}, err
 	}
-	if runtime.LeaseSeconds, err = uint32Value("JUDGE_COMPLETION_LEASE_SECONDS", 60, 5, 300); err != nil {
+	if runtime.LeaseSeconds, err = uint32Value("JUDGE_COMPLETION_LEASE_SECONDS", 15, 5, 300); err != nil {
 		return Runtime{}, err
 	}
-	if runtime.PollInterval, err = durationValue("JUDGE_COMPLETION_POLL_INTERVAL", time.Second, 250*time.Millisecond, time.Minute); err != nil {
+	if runtime.PollInterval, err = durationValue("JUDGE_COMPLETION_POLL_INTERVAL", 50*time.Millisecond, 20*time.Millisecond, time.Minute); err != nil {
 		return Runtime{}, err
 	}
 	if runtime.RPCTimeout, err = durationValue("JUDGE_COMPLETION_RPC_TIMEOUT", 10*time.Second, time.Second, 30*time.Second); err != nil {
 		return Runtime{}, err
 	}
+	concurrency, err := uint32Value("JUDGE_COMPLETION_CONCURRENCY", 16, 1, 64)
+	if err != nil {
+		return Runtime{}, err
+	}
+	runtime.Concurrency = int(concurrency)
 	return runtime, nil
 }
 

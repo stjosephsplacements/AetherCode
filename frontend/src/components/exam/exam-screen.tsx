@@ -20,6 +20,7 @@ import type { Attempt, CodeRun, ItemSubmission, Paper } from "@/lib/api-types";
 import { APIError, api } from "@/lib/client/api";
 import { formatCountdown, useNow } from "@/lib/client/use-now";
 import { cn, formatTime } from "@/lib/utils";
+import { pollDelay } from "@/lib/poll";
 import { useEditorSettings } from "./editor-settings";
 import { EditorSettingsMenu } from "./editor-settings-menu";
 import { WebcamConsent } from "./webcam-consent";
@@ -241,8 +242,8 @@ function ExamWorkspace({ attemptPath, attemptId, tenantId, attempt, paper }: Loa
     try {
       const body = custom ? { language, source, input: customInputs[itemId] ?? "" } : { language, source };
       const started = await api<CodeRun>(`${attemptPath}/items/${itemId}/runs`, { method: "POST", body });
-      for (let poll = 0; poll < 90; poll++) {
-        await new Promise((resolve) => setTimeout(resolve, poll < 5 ? 700 : 1500));
+      for (let poll = 0; poll < 57; poll++) {
+        await new Promise((resolve) => setTimeout(resolve, pollDelay(poll)));
         const result = await api<CodeRun>(`${attemptPath}/runs/${started.id}`);
         if (result.lifecycle_state === "completed" || result.lifecycle_state === "failed" || result.lifecycle_state === "cancelled") {
           setRun((all) => ({ ...all, [itemId]: { kind: "done", run: result, custom } }));

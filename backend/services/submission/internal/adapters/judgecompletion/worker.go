@@ -2,6 +2,7 @@ package judgecompletion
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -38,29 +39,65 @@ func NewWorker(client Client, store CompletionStore, outputs OutputReader, runti
 }
 
 // ProcessOnce performs one bounded pull. A persistence or acknowledgement
-// failure leaves the exact remote lease unacknowledged for safe replay.
+// failure leaves that exact remote lease unacknowledged for safe replay; the
+// other completions of the pull are still recorded.
 func (worker *Worker) ProcessOnce(contextValue context.Context) error {
+	_, err := worker.cycle(contextValue)
+	return err
+}
+
+// cycle is ProcessOnce that also reports whether more completions are probably
+// waiting: the pull was full and every completion in it was recorded.
+func (worker *Worker) cycle(contextValue context.Context) (bool, error) {
 	completions, err := worker.client.Pull(
 		contextValue, worker.runtime.ConsumerID, worker.runtime.BatchSize, worker.runtime.LeaseSeconds,
 	)
 	if err != nil {
+		return false, err
+	}
+	failures := make([]error, len(completions))
+	var running sync.WaitGroup
+	slots := make(chan struct{}, max(1, worker.runtime.Concurrency))
+	for index, completion := range completions {
+		slots <- struct{}{}
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			defer func() { <-slots }()
+			if failures[index] = worker.record(contextValue, completion); failures[index] == nil {
+				worker.progressed()
+			}
+		}()
+	}
+	running.Wait()
+	failed := 0
+	for _, failure := range failures {
+		if failure != nil {
+			failed++
+		}
+	}
+	// One bad completion must not mark the bridge unready while the rest go through.
+	if failed == 0 || failed < len(completions) {
+		worker.progressed()
+	}
+	return len(completions) >= int(worker.runtime.BatchSize) && failed == 0, errors.Join(failures...)
+}
+
+func (worker *Worker) progressed() {
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	worker.lastGood = time.Now().UTC()
+}
+
+// record saves one completion and only then acknowledges its lease.
+func (worker *Worker) record(contextValue context.Context, completion Completion) error {
+	if err := completion.Validate(); err != nil {
 		return err
 	}
-	for _, completion := range completions {
-		if err := completion.Validate(); err != nil {
-			return err
-		}
-		if err := worker.persist(contextValue, completion); err != nil {
-			return err
-		}
-		if err := worker.client.Acknowledge(contextValue, worker.runtime.ConsumerID, completion); err != nil {
-			return err
-		}
+	if err := worker.persist(contextValue, completion); err != nil {
+		return err
 	}
-	worker.mu.Lock()
-	worker.lastGood = time.Now().UTC()
-	worker.mu.Unlock()
-	return nil
+	return worker.client.Acknowledge(contextValue, worker.runtime.ConsumerID, completion)
 }
 
 // persist records a run's completion with its output, or a graded
@@ -86,8 +123,12 @@ func (worker *Worker) Run(contextValue context.Context) {
 	ticker := time.NewTicker(worker.runtime.PollInterval)
 	defer ticker.Stop()
 	for {
-		if err := worker.ProcessOnce(contextValue); err != nil && contextValue.Err() == nil {
+		more, err := worker.cycle(contextValue)
+		if err != nil && contextValue.Err() == nil {
 			worker.logger.Error("Judge completion bridge retrying", "error", err)
+		}
+		if more && contextValue.Err() == nil {
+			continue
 		}
 		select {
 		case <-contextValue.Done():

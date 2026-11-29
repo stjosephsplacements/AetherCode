@@ -109,3 +109,4 @@ Each decision is a numbered file; new ones start from [the template](0000-templa
 | [0102](0102-placement-officers-read-the-college-directory.md) | Placement officers read the college directory (accepted) |
 | [0103](0103-exams-are-set-up-in-four-steps.md) | Exams are set up in four steps (accepted) |
 | [0104](0104-platform-statistics-worker-access.md) | What the platform statistics worker may read (accepted) |
+| [0105](0105-grading-pipeline-and-gateway-run-without-fixed-waits.md) | Grading runs without fixed waits or serial steps (proposed) |

@@ -16,8 +16,10 @@ import (
 )
 
 const (
-	admissionQueue      = "judge.admission.v1"
-	publisherLeaseFor   = 30 * time.Second
+	admissionQueue    = "judge.admission.v1"
+	publisherLeaseFor = 30 * time.Second
+	// idlePublisherWait is how long an admitted job can wait for an idle publisher to notice it.
+	idlePublisherWait   = 25 * time.Millisecond
 	publishConfirmLimit = 5 * time.Second
 	stalePublishAge     = 2 * time.Minute
 	reconcileInterval   = 30 * time.Second
@@ -109,23 +111,26 @@ func (publisher *Publisher) runConnection(contextValue context.Context) error {
 			}
 			lastReconcile = time.Now()
 		}
-		leases, err := publisher.store.LeaseAdmissions(contextValue, publisher.owner, 25, publisherLeaseFor)
+		leases, err := publisher.store.LeaseAdmissions(contextValue, publisher.owner, 100, publisherLeaseFor)
 		if err != nil {
 			return err
 		}
 		if len(leases) == 0 {
-			waitForRetry(contextValue, 250*time.Millisecond)
+			waitForRetry(contextValue, idlePublisherWait)
 			continue
 		}
-		for _, lease := range leases {
+		for index, lease := range leases {
 			if err := publisher.publishOne(contextValue, channel, confirms, lease); err != nil {
-				releaseErr := publisher.store.ReleaseAdmission(contextValue, lease.EventID, lease.LeaseID, time.Now().UTC().Add(time.Second), err)
-				if releaseErr != nil {
+				// Hand back this lease and the rest of the batch, which would otherwise wait out their leases unpublished.
+				if releaseErr := publisher.releaseAll(contextValue, leases[index:], err); releaseErr != nil {
 					return fmt.Errorf("publish admission %s: %w; release lease: %w", lease.EventID, err, releaseErr)
 				}
 				return fmt.Errorf("publish admission %s: %w", lease.EventID, err)
 			}
 			if err := publisher.store.MarkAdmissionPublished(contextValue, lease.EventID, lease.LeaseID); err != nil {
+				if releaseErr := publisher.releaseAll(contextValue, leases[index+1:], err); releaseErr != nil {
+					publisher.logger.Warn("could not release unpublished admissions", "error", releaseErr)
+				}
 				// The broker may already have received the pointer. Returning an
 				// error deliberately causes an at-least-once replay; workers must
 				// record event_id before acknowledging RabbitMQ.
@@ -134,6 +139,18 @@ func (publisher *Publisher) runConnection(contextValue context.Context) error {
 		}
 	}
 	return contextValue.Err()
+}
+
+// releaseAll makes unpublished admissions leasable again shortly. It returns the first failure.
+func (publisher *Publisher) releaseAll(contextValue context.Context, leases []repo.AdmissionLease, cause error) error {
+	retryAt := time.Now().UTC().Add(time.Second)
+	var first error
+	for _, lease := range leases {
+		if err := publisher.store.ReleaseAdmission(contextValue, lease.EventID, lease.LeaseID, retryAt, cause); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 func (publisher *Publisher) publishOne(

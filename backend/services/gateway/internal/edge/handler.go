@@ -161,14 +161,19 @@ func New(config Config) (*Handler, error) {
 	}, nil
 }
 
+// upstreamConnsPerService bounds the requests one gateway replica has open to one service.
+const upstreamConnsPerService = 256
+
 func secureHTTPClient(timeout time.Duration) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Platform service URLs must be explicit. An environment proxy could turn a
 	// redirect or an outage into an unintended external network path.
 	transport.Proxy = nil
-	transport.MaxIdleConns = 100
-	transport.MaxIdleConnsPerHost = 20
-	transport.MaxConnsPerHost = 40
+	// A whole exam hall waits on these connections. A low per-service cap queues requests here, which shows up as
+	// tail latency while the service behind is idle; idle connections are kept so a burst does not redial.
+	transport.MaxIdleConns = 2048
+	transport.MaxIdleConnsPerHost = upstreamConnsPerService
+	transport.MaxConnsPerHost = upstreamConnsPerService
 	transport.IdleConnTimeout = 90 * time.Second
 	return &http.Client{
 		Transport: transport,
@@ -237,6 +242,13 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 
 	if handler.requiresSEB(matched.externalPath) {
 		if err := handler.enforceSEB(request, matched, assertion, clientIP); err != nil {
+			// A check that could not be made refuses the request too, but says it may be retried: a busy server
+			// must not tell a candidate their browser is wrong.
+			if errors.Is(err, errSEBUnavailable) {
+				writer.Header().Set("Retry-After", "1")
+				writeError(writer, http.StatusServiceUnavailable, "the exam check is busy; try again")
+				return
+			}
 			message := "secure exam browser validation failed"
 			if errors.Is(err, errOutsideLabNetwork) {
 				message = "this exam can only be taken from the college lab network"
@@ -465,6 +477,9 @@ func (handler *Handler) isTrustedProxy(peer net.IP) bool {
 // and the request comes from outside them (ADR-0030).
 var errOutsideLabNetwork = errors.New("request comes from outside the exam's lab networks")
 
+// errSEBUnavailable: the check could not be made (unreachable, busy or failing), so the answer is unknown.
+var errSEBUnavailable = errors.New("SEB request check is unavailable")
+
 func (handler *Handler) enforceSEB(request *http.Request, route route, assertion, clientIP string) error {
 	tenantID, err := tenantFromPath(route.externalPath)
 	if err != nil {
@@ -565,16 +580,19 @@ func (handler *Handler) checkSEBRequest(parentContext context.Context, assertion
 	request.Header.Set("Accept", "application/json")
 	response, err := handler.client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("call SEB request check: %w", err)
+		return "", fmt.Errorf("%w: call SEB request check: %w", errSEBUnavailable, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxSEBResponseBytes))
+		if response.StatusCode >= http.StatusInternalServerError || response.StatusCode == http.StatusTooManyRequests {
+			return "", fmt.Errorf("%w: SEB request check returned %d", errSEBUnavailable, response.StatusCode)
+		}
 		return "", fmt.Errorf("SEB request check returned %d", response.StatusCode)
 	}
 	var result sebCheckResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, maxSEBResponseBytes)).Decode(&result); err != nil || result.Result == "" {
-		return "", errors.New("SEB request check returned an invalid response")
+		return "", fmt.Errorf("%w: SEB request check returned an invalid response", errSEBUnavailable)
 	}
 	return result.Result, nil
 }

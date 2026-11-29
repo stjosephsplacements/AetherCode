@@ -33,6 +33,23 @@ type Consumer struct {
 // requeuePause is how long a pointer waits before going back to the queue when it could not be marked consumed.
 const requeuePause = time.Second
 
+// retryPauseStep and maxRetryPause space out a job that keeps failing.
+const (
+	retryPauseStep = 500 * time.Millisecond
+	maxRetryPause  = 30 * time.Second
+)
+
+// retryPause is how long a failed job waits before going back to the queue. The first failure is retried at once;
+// after that the wait grows with the broker's redelivery count, so a job that cannot succeed does not spin through
+// the queue and the engine as fast as they answer.
+func retryPause(headers amqp091.Table) time.Duration {
+	count, _ := headers["x-delivery-count"].(int64)
+	if count <= 0 {
+		return 0
+	}
+	return time.Duration(min(count, int64(maxRetryPause/retryPauseStep))) * retryPauseStep
+}
+
 // AdmissionTracker records that a consumer handled an admission pointer.
 type AdmissionTracker interface {
 	MarkAdmissionConsumed(ctx context.Context, eventID string) error
@@ -205,7 +222,12 @@ func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp091.Delivery
 	jobCtx, cancel := context.WithTimeout(ctx, c.worker.JobTimeout())
 	defer cancel()
 	if err := c.worker.DispatchJob(jobCtx, msg.JobID); err != nil {
-		c.logger.Error("dispatcher: job dispatch failed, requeuing", "job_id", msg.JobID, "error", err)
+		pause := retryPause(delivery.Headers)
+		c.logger.Error("dispatcher: job dispatch failed, requeuing", "job_id", msg.JobID, "error", err, "retry_in", pause)
+		select {
+		case <-ctx.Done():
+		case <-time.After(pause):
+		}
 		_ = delivery.Nack(false, true)
 		return
 	}

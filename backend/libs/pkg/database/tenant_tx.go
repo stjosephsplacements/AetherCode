@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,12 +49,16 @@ func WithTenantTx(
 		nodes = pgtype.FlatArray[string](capability.Nodes)
 	}
 	contextStarted := time.Now()
+	// A read's transaction normally writes only the record that its capability was used. With asynchronous read
+	// commits it does not wait for that to reach the disk; transactions authorized to write always wait.
 	_, contextErr := transaction.Exec(contextValue, `
-		SELECT authz.set_context($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		SELECT authz.set_context($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12),
+		       CASE WHEN $13::boolean THEN set_config('synchronous_commit', 'off', true) END
 	`, capability.ActorID, tenantID, capability.AuthzRevision,
 		capability.Decision, capability.CapabilityID, capability.Action, capability.Resource,
 		nodes,
-		capability.IssuedAt.UTC(), capability.ExpiresAt.UTC(), capability.KeyID, capability.Signature)
+		capability.IssuedAt.UTC(), capability.ExpiresAt.UTC(), capability.KeyID, capability.Signature,
+		asyncReadCommit && isRead(capability.Action))
 	telemetry.ObserveStage("set_context", contextStarted, contextErr)
 	if contextErr != nil {
 		return contextError(contextErr)
@@ -64,6 +70,14 @@ func WithTenantTx(
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
+}
+
+// asyncReadCommit is DB_ASYNC_READ_COMMIT=true; off unless set.
+var asyncReadCommit = strings.EqualFold(strings.TrimSpace(os.Getenv("DB_ASYNC_READ_COMMIT")), "true")
+
+// isRead reports a capability that only reads, such as "read" or "seb.read".
+func isRead(action string) bool {
+	return action == "read" || strings.HasSuffix(action, ".read")
 }
 
 // projectionLagMessage is raised by every service's authz.set_context when its

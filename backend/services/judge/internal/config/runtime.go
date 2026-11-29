@@ -84,12 +84,13 @@ func Load(environment string) (Runtime, error) {
 	// loop or a scripted flood, not to throttle legitimate exam traffic. The
 	// defaults are sized for roughly 500 concurrently examined candidates each
 	// running/testing code up to 20 times within a single peak hour (10000
-	// admissions/hour of genuine load), doubled for headroom.
-	submitRate, err := positiveInt("JUDGE_SUBMIT_RATE", "20000", 1, 50000)
+	// admissions/hour of genuine load), doubled for headroom. A larger college
+	// raises both: 10000 candidates need about 200000 an hour.
+	submitRate, err := positiveInt("JUDGE_SUBMIT_RATE", "20000", 1, 2_000_000)
 	if err != nil {
 		return Runtime{}, err
 	}
-	submitBurst, err := positiveInt("JUDGE_SUBMIT_BURST", "2000", 1, 5000)
+	submitBurst, err := positiveInt("JUDGE_SUBMIT_BURST", "2000", 1, 100_000)
 	if err != nil {
 		return Runtime{}, err
 	}
