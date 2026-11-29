@@ -1,5 +1,7 @@
+import { Buildings, Cube, LockKey, Monitor, Package, UserFocus } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { DocumentPage } from "@/components/site/document";
 import { contacts } from "@/lib/server/contacts";
 
@@ -9,11 +11,37 @@ export const metadata: Metadata = {
   alternates: { canonical: "/security" },
 };
 
+// The contact comes from the environment at start-up, not from the image build.
+export const dynamic = "force-dynamic";
+
 export default function SecurityPage() {
   const { security } = contacts();
   return (
     <DocumentPage
-      title="Security"
+      title="Security."
+      subtitle="Built to be trusted."
+      art="security"
+      action={
+        <div className="flex flex-wrap gap-3 text-[15px] font-medium">
+          <a href="#report" className="rounded-control bg-ink px-5 py-2.5 text-canvas transition-opacity hover:opacity-85">
+            Report a vulnerability
+          </a>
+          {/* The file exists only where a security address is set (RFC 9116 requires a contact). */}
+          {security.length > 0 && (
+            <a href="/.well-known/security.txt" className="rounded-control border border-line-strong px-5 py-2.5 text-ink transition-colors hover:bg-hover">
+              security.txt
+            </a>
+          )}
+        </div>
+      }
+      highlights={[
+        { section: "isolation", icon: <Buildings className="size-7" />, title: "Colleges kept apart", body: "Row-level security inside the database, one database per service." },
+        { section: "access", icon: <UserFocus className="size-7" />, title: "Access control", body: "Argon2id passwords, scoped roles and an audit log of staff actions." },
+        { section: "sandbox", icon: <Cube className="size-7" />, title: "Contained code", body: "No network, hard limits and a fresh workspace for every run." },
+        { section: "network", icon: <LockKey className="size-7" />, title: "Encrypted traffic", body: "HTTPS to the browser, mutual TLS between services." },
+        { section: "exams", icon: <Monitor className="size-7" />, title: "Exam lockdown", body: "Safe Exam Browser, lab networks and a server-kept timer." },
+        { section: "supply-chain", icon: <Package className="size-7" />, title: "Supply chain", body: "Scanned changes, signed images and watched dependencies." },
+      ]}
       intro={
         <p>
           Exams only matter if they can be trusted. Here is how AetherCode keeps colleges apart, keeps submitted code contained and
@@ -28,9 +56,15 @@ export default function SecurityPage() {
             <>
               <p>
                 Report privately
-                {security ? (
+                {security.length > 0 ? (
                   <>
-                    {" "}by email to <a href={`mailto:${security}`}>{security}</a>
+                    {" "}by email to{" "}
+                    {security.map((address, index) => (
+                      <Fragment key={address}>
+                        {index > 0 && (index === security.length - 1 ? " or " : ", ")}
+                        <a href={`mailto:${address}`}>{address}</a>
+                      </Fragment>
+                    ))}
                   </>
                 ) : (
                   " by asking your college's exam administrator for the AetherCode maintainers' secure channel before you send any details"
@@ -43,8 +77,13 @@ export default function SecurityPage() {
                 <li>There is no paid bug bounty.</li>
               </ul>
               <p>
-                Machine-readable details are in <a href="/.well-known/security.txt">/.well-known/security.txt</a>. We don&apos;t
-                publish a PGP key. If the report is sensitive, email only a request for a secure channel first and send the details once we reply.
+                {security.length > 0 && (
+                  <>
+                    Machine-readable details are in <a href="/.well-known/security.txt">/.well-known/security.txt</a>.{" "}
+                  </>
+                )}
+                We don&apos;t publish a PGP key. If the report is sensitive, send only a request for a secure channel first and send the
+                details once we reply.
               </p>
             </>
           ),

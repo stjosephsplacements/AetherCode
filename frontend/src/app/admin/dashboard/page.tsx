@@ -1,21 +1,12 @@
 import type { Metadata } from "next";
-import { CheckCircle } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
-import {
-  BarChart,
-  ColumnChart,
-  DonutChart,
-  FloorChart,
-  FigureCard,
-  ServiceStrip,
-  SparkBars,
-} from "@/app/admin/_dashboard/charts";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { CardHead, type Cohort, CohortBar, SEGMENTS, card, plural } from "@/app/admin/_dashboard/blocks";
+import { ScheduleChart } from "@/app/admin/_dashboard/schedule-chart";
 import { CollegeLink } from "@/components/college-link";
-import { ServicesBadge } from "@/components/staff/live-services";
-import { PageHeader } from "@/components/staff/page-header";
-import { Badge } from "@/components/ui/card";
+import { Table } from "@/components/staff/page-header";
+import type { QueueStats } from "@/lib/api-types";
 import { LiveRefresh } from "@/lib/client/realtime";
+import { openingsByDay } from "@/lib/exam-schedule";
 import { collegeHref } from "@/lib/links";
 import { loadIncidents } from "@/lib/server/incidents";
 import { requireAdmin } from "@/lib/server/staff";
@@ -23,323 +14,273 @@ import { cn, formatDateTime } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-/** Dense ops board: figures and charts that Overview keeps secondary. */
+const SCHEDULE_DAYS = 14;
+const SHOWN_OPEN = 3;
+const SHOWN_NEXT = 4;
+
+const seconds = (value: number | null) => (value === null ? "–" : `${value.toFixed(1)} s`);
+const examHref = (collegeId: string, examId: string, page: string) => `/admin/open?college=${collegeId}&next=${encodeURIComponent(`/staff/exams/${examId}${page}`)}`;
+
+/** The platform in numbers: what is scheduled, who is sitting, how judging is keeping up and each college's share. */
 export default async function AdminDashboardPage() {
   const staff = await requireAdmin();
   const board = await loadIncidents(staff).catch(() => null);
-  const health = board?.health ?? null;
-  const services = health?.services ?? [];
+  const now = board ? Date.parse(board.checkedAt) : 0;
+  const incidents = board?.incidents ?? [];
+  const critical = incidents.filter((incident) => incident.severity === "critical").length;
+  const services = board?.health?.services ?? [];
   const ready = services.filter((service) => service.ready).length;
-  const down = services.length - ready;
-  const critical = board?.incidents.filter((incident) => incident.severity === "critical").length ?? 0;
-  const soft = (board?.incidents.length ?? 0) - critical;
-  const warnings = board?.incidents.length ?? 0;
+
   const live = board?.liveExams ?? [];
-  const writing = live.reduce((sum, exam) => sum + exam.inProgress, 0);
-  const handedIn = live.reduce((sum, exam) => sum + exam.handedIn, 0);
-  const waiting = live.reduce((sum, exam) => sum + exam.notStarted, 0);
+  const cohort: Cohort = {
+    handedIn: live.reduce((sum, exam) => sum + exam.handedIn, 0),
+    inProgress: live.reduce((sum, exam) => sum + exam.inProgress, 0),
+    notStarted: live.reduce((sum, exam) => sum + exam.notStarted, 0),
+  };
+  const assigned = live.reduce((sum, exam) => sum + exam.assigned, 0);
   const flags = live.reduce((sum, exam) => sum + exam.flags, 0);
-  const queues = board?.queues ?? [];
-  const queueBars = queues.map(({ collegeName, queue }) => ({
-    label: collegeName,
-    value: queue ? queue.evaluations.queued + queue.evaluations.dispatched + queue.runs.queued + queue.runs.dispatched : 0,
-    tone: (queue && queue.evaluations.queued + queue.runs.queued > 0 ? "warning" : "brand") as "warning" | "brand",
-  }));
-  const gradedHour = queues.reduce((sum, { queue }) => sum + (queue?.evaluations.completed_last_hour ?? 0), 0);
-  const failedHour = queues.reduce((sum, { queue }) => sum + (queue?.evaluations.failed_last_hour ?? 0), 0);
-  const runsHour = queues.reduce((sum, { queue }) => sum + (queue?.runs.completed_last_hour ?? 0), 0);
-  const activeColleges = staff.tenants.filter((tenant) => tenant.status === "active").length;
-  const latencyColumns = services.map((service) => ({
-    label: service.name,
-    value: service.milliseconds,
-    tone: (service.milliseconds > 40 ? "warning" : service.ready ? "brand" : "danger") as "warning" | "brand" | "danger",
-  }));
-  const failBars = queues.map(({ collegeName, queue }) => ({
-    label: collegeName,
-    value: queue?.evaluations.failed_last_hour ?? 0,
-    tone: "danger" as const,
-  }));
-  const throughputSpark = queues.flatMap(({ collegeName, queue }) => [
-    { label: `${collegeName} graded`, value: queue?.evaluations.completed_last_hour ?? 0 },
-    { label: `${collegeName} runs`, value: queue?.runs.completed_last_hour ?? 0 },
-  ]);
-  const medianMs = queues
-    .map(({ queue }) => queue?.evaluations.median_seconds_last_hour)
-    .filter((value): value is number => typeof value === "number");
-  const slowestMedian = medianMs.length ? Math.max(...medianMs) : null;
-  const collegeStatus = staff.tenants.map((tenant) => {
-    const queue = queues.find((entry) => entry.collegeId === tenant.id)?.queue;
-    const load = queue ? queue.evaluations.queued + queue.runs.queued : 0;
-    return { id: tenant.id, name: tenant.display_name, status: tenant.status, load, slug: tenant.slug };
+
+  const upcoming = (board?.exams ?? [])
+    .flatMap(({ exam, version, college }) =>
+      version?.status === "published" && Date.parse(version.opens_at) > now
+        ? [{ examId: exam.id, versionId: version.id, title: version.title, opensAt: version.opens_at, collegeId: college.id, college: college.name }]
+        : [],
+    )
+    .sort((a, b) => Date.parse(a.opensAt) - Date.parse(b.opensAt));
+  // With nothing open or ahead, the card shows what finished last instead of standing empty.
+  const closed = (board?.exams ?? [])
+    .flatMap(({ exam, version, college }) =>
+      version?.status === "published" && Date.parse(version.closes_at) <= now
+        ? [{ examId: exam.id, versionId: version.id, title: version.title, closesAt: version.closes_at, collegeId: college.id, college: college.name }]
+        : [],
+    )
+    .sort((a, b) => Date.parse(b.closesAt) - Date.parse(a.closesAt));
+  const recent = live.length === 0 && upcoming.length === 0 ? closed.slice(0, SHOWN_NEXT) : [];
+  // The chart counts every window that opens in the period, including today's that are already open or over.
+  const days = openingsByDay(
+    (board?.exams ?? []).flatMap(({ version, college }) => (version?.status === "published" ? [{ title: version.title, opensAt: version.opens_at, college: college.name }] : [])),
+    now,
+    SCHEDULE_DAYS,
+  );
+  const scheduled = days.reduce((sum, day) => sum + day.openings.length, 0);
+
+  const colleges = staff.tenants.map((tenant) => {
+    const queue = board?.queues.find((entry) => entry.collegeId === tenant.id)?.queue ?? null;
+    return {
+      id: tenant.id,
+      name: tenant.display_name,
+      status: tenant.status,
+      queue,
+      open: live.filter((exam) => exam.collegeId === tenant.id).length,
+      upcoming: upcoming.filter((exam) => exam.collegeId === tenant.id).length,
+      waiting: queue ? queue.evaluations.queued + queue.evaluations.dispatched + queue.runs.queued + queue.runs.dispatched : 0,
+    };
   });
-  const queuedNow = queueBars.reduce((sum, bar) => sum + bar.value, 0);
+  const answered = colleges.flatMap((college) => (college.queue ? [college.queue] : []));
+  const total = (kind: "evaluations" | "runs", pick: (stats: QueueStats) => number) => answered.reduce((sum, queue) => sum + pick(queue[kind]), 0);
+  // A percentile cannot be summed across colleges, so the slowest college's is shown.
+  const slowest = (kind: "evaluations" | "runs", pick: (stats: QueueStats) => number | null) => {
+    const values = answered.map((queue) => pick(queue[kind])).filter((value): value is number => typeof value === "number");
+    return values.length ? Math.max(...values) : null;
+  };
+  // With no college answering, a zero would read as a quiet judge.
+  const shown = (value: number) => (answered.length ? value : "–");
+  const failedOpen = answered.reduce((sum, queue) => sum + (queue.failed_open ?? 0), 0);
+  const failedHour = total("evaluations", (stats) => stats.failed_last_hour) + total("runs", (stats) => stats.failed_last_hour);
+  const active = colleges.filter((college) => college.status === "active").length;
+
+  const figures = [
+    { label: "Colleges", value: colleges.length, note: colleges.length ? `${active} active` : "none yet", href: "/admin/colleges" },
+    { label: "Exams open now", value: board ? live.length : "–", note: upcoming.length ? `${upcoming.length} upcoming` : "none upcoming", href: "/admin/incidents" },
+    { label: "Students writing", value: board ? cohort.inProgress : "–", note: live.length ? `of ${assigned} assigned` : "no exam open", href: "/admin/incidents" },
+    {
+      label: "Graded, last hour",
+      value: shown(total("evaluations", (stats) => stats.completed_last_hour)),
+      note: answered.length ? plural(total("runs", (stats) => stats.completed_last_hour), "sample run") : "no reading",
+      href: "/admin/status",
+    },
+    { label: "Failed jobs open", value: shown(failedOpen), note: failedHour ? `${failedHour} failed in the last hour` : "none in the last hour", href: "/admin/status/failed", bad: failedOpen > 0 },
+  ];
+
+  const judging: { label: string; of: (kind: "evaluations" | "runs") => string | number; warn?: boolean }[] = [
+    { label: "Queued", of: (kind) => shown(total(kind, (stats) => stats.queued)) },
+    { label: "With the judge", of: (kind) => shown(total(kind, (stats) => stats.dispatched)) },
+    { label: "Completed", of: (kind) => shown(total(kind, (stats) => stats.completed_last_hour)) },
+    { label: "Failed", of: (kind) => shown(total(kind, (stats) => stats.failed_last_hour)), warn: true },
+    { label: "Median time", of: (kind) => seconds(slowest(kind, (stats) => stats.median_seconds_last_hour)) },
+    { label: "95th percentile", of: (kind) => seconds(slowest(kind, (stats) => stats.p95_seconds_last_hour)) },
+  ];
 
   return (
-    <div className="animate-enter">
+    // Fills the work area edge to edge, like the Overview: the two middle rows take the spare height.
+    <div className="animate-enter -mb-12 -mt-4 flex min-h-[calc(100%+4rem)] flex-col gap-3 sm:-mx-4">
       <LiveRefresh topics={["grading", "attempts", "activity"]} fallbackSeconds={20} />
-      <PageHeader
-        title="Dashboard"
-        description="Dense ops view — queues, health, and live cohort in one place. Overview stays the calm scan."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ServicesBadge initial={health} />
-            {warnings > 0 ? (
-              <Badge tone={critical ? "danger" : "warning"}>
-                {warnings} incident{warnings === 1 ? "" : "s"}
-                {critical ? `, ${critical} critical` : ""}
-              </Badge>
-            ) : (
-              <Badge tone="success">All clear</Badge>
-            )}
-          </div>
-        }
-      />
 
-      <div className="grid auto-rows-[minmax(132px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-        <FigureCard label="Colleges" value={String(staff.tenants.length)} note={`${activeColleges} active`} className="md:col-span-3 xl:col-span-3" />
-        <FigureCard
-          label="Incidents"
-          value={String(warnings)}
-          note={critical ? `${critical} critical · ${soft} warning` : warnings ? "open now" : "nothing open"}
-          tone={critical ? "bad" : warnings ? "warn" : "good"}
-          className="md:col-span-3 xl:col-span-3"
-        />
-        <FigureCard
-          label="Writing now"
-          value={String(writing)}
-          note={live.length ? `in ${live.length} live exam${live.length === 1 ? "" : "s"}` : "no exam open"}
-          className="md:col-span-3 xl:col-span-3"
-        />
-        <FigureCard
-          label="Graded (1 h)"
-          value={String(gradedHour)}
-          note={failedHour ? `${failedHour} failed · ${runsHour} runs` : `${runsHour} sample runs`}
-          tone={failedHour > 0 ? "warn" : "good"}
-          className="md:col-span-3 xl:col-span-3"
-        />
-
-        <DonutChart
-          title="Service health"
-          note="Ready versus not ready across the gateway probe."
-          centre={`${services.length ? Math.round((ready / services.length) * 100) : 0}%`}
-          centreNote="ready"
-          slices={[
-            { label: "Ready", value: ready, tone: "success" },
-            { label: "Down", value: down, tone: "danger" },
-          ]}
-          empty="No service health yet."
-          className="md:col-span-3 xl:col-span-4 xl:row-span-2"
-        />
-        <DonutChart
-          title="Live cohort"
-          note="Everyone assigned to an open exam right now."
-          centre={String(writing + handedIn + waiting)}
-          centreNote="assigned"
-          slices={[
-            { label: "Writing", value: writing, tone: "brand" },
-            { label: "Handed in", value: handedIn, tone: "success" },
-            { label: "Not started", value: waiting, tone: "muted" },
-          ]}
-          empty="No exam is open."
-          className="md:col-span-3 xl:col-span-4 xl:row-span-2"
-        />
-        <DonutChart
-          title="Incident mix"
-          note="Severity of problems on the board."
-          centre={String(warnings)}
-          centreNote="open"
-          slices={[
-            { label: "Critical", value: critical, tone: "danger" },
-            { label: "Warning", value: soft, tone: "warning" },
-            { label: "Clear", value: warnings === 0 ? 1 : 0, tone: "success" },
-          ]}
-          empty="All clear."
-          className="md:col-span-6 xl:col-span-4 xl:row-span-2"
-        />
-
-        <ColumnChart
-          title="Gateway latency"
-          note="Probe round-trip per service, milliseconds."
-          columns={latencyColumns}
-          unit="ms"
-          empty="No latency samples yet."
-          className="md:col-span-6 xl:col-span-5"
-        />
-        <BarChart title="Judge load" note="Queued and in-flight grading plus sample runs." bars={queueBars} empty="No college queues yet." className="md:col-span-6 xl:col-span-7" />
-
-        <FloorChart
-          title="Live exam floors"
-          note="Who is writing, handed in, or still waiting."
-          rows={live.slice(0, 6).map((exam) => ({
-            id: exam.versionId,
-            label: `${exam.title} · ${exam.collegeName}`,
-            writing: exam.inProgress,
-            handedIn: exam.handedIn,
-            waiting: exam.notStarted,
-          }))}
-          empty="No exam is open right now."
-          className="md:col-span-6 xl:col-span-7"
-        />
-        <section aria-label="Open incidents" className={cn(panel, "h-full md:col-span-6 xl:col-span-5")}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Open incidents</h2>
-            <Link href="/admin/incidents" className="text-[13px] font-medium text-brand hover:underline">
-              Full board
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Dashboard</h1>
+          <p className="text-[13px] text-ink-muted">{board ? `As of ${formatDateTime(board.checkedAt)}` : "The platform did not answer. Reload, or check system status."}</p>
+        </div>
+        {board && (
+          <div className="flex flex-wrap gap-2 text-[13px] font-medium">
+            <Link href="/admin/status" className={pill}>
+              <span aria-hidden className={cn("size-2 rounded-full", !services.length ? "bg-line-strong" : ready === services.length ? "bg-success" : "bg-danger")} />
+              {services.length ? `${ready}/${services.length} services ready` : "No service reading"}
+            </Link>
+            <Link href="/admin/incidents" className={pill}>
+              <span aria-hidden className={cn("size-2 rounded-full", critical ? "bg-danger" : incidents.length ? "bg-warning" : "bg-success")} />
+              {incidents.length ? `${plural(incidents.length, "incident")}${critical ? `, ${critical} critical` : ""}` : "No incidents"}
             </Link>
           </div>
-          {!board || board.incidents.length === 0 ? (
-            <div className="mt-4 flex flex-1 flex-col justify-between gap-5">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control bg-success/15 text-success">
-                  <CheckCircle className="size-4" weight="fill" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-ink">All clear</p>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink-muted">
-                    {ready}/{services.length || 0} services ready
-                    {queuedNow ? ` · ${queuedNow} in judge queue` : " · judge queue idle"}
-                    {live.length ? ` · ${live.length} live exam${live.length === 1 ? "" : "s"}` : ""}
-                  </p>
-                </div>
-              </div>
-              <dl className="grid grid-cols-3 gap-2 border-t border-line pt-3">
-                <div>
-                  <dt className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-subtle">Graded</dt>
-                  <dd className="mt-1 font-mono text-[15px] tabular-nums text-ink">{gradedHour}</dd>
-                </div>
-                <div>
-                  <dt className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-subtle">Failed</dt>
-                  <dd className="mt-1 font-mono text-[15px] tabular-nums text-ink">{failedHour}</dd>
-                </div>
-                <div>
-                  <dt className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-subtle">Flags</dt>
-                  <dd className="mt-1 font-mono text-[15px] tabular-nums text-ink">{flags}</dd>
-                </div>
-              </dl>
-            </div>
-          ) : (
-            <ul className="mt-4 flex-1 divide-y divide-line border-t border-line">
-              {board.incidents.slice(0, 6).map((incident, index) => (
-                <li key={`${incident.title}-${index}`} className="py-3">
-                  <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-ink">
-                    <span className={cn("font-mono text-[10.5px] uppercase tracking-[0.08em]", incident.severity === "critical" ? "text-danger" : "text-warning")}>
-                      {incident.severity}
-                    </span>
-                    {incident.title}
-                  </p>
-                  <p className="mt-0.5 text-[12.5px] text-ink-muted">{incident.detail}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        )}
+      </header>
 
-        <BarChart title="Grading failures (1 h)" note="Failed evaluations returned by the judge, per college." bars={failBars} empty="No failures in the last hour." className="md:col-span-6 xl:col-span-6" />
-        <SparkBars title="Throughput mix" note="Graded submissions and sample runs completed in the last hour." values={throughputSpark} empty="No throughput yet." className="md:col-span-6 xl:col-span-6" />
-
-        <ServiceStrip
-          title="Service readiness detail"
-          ready={ready}
-          total={services.length}
-          rows={services.map((service) => ({ name: service.name, ready: service.ready, ms: service.milliseconds }))}
-          className="md:col-span-6 xl:col-span-5"
-        />
-        <section aria-label="Judge pace" className={cn(panel, "h-full md:col-span-6 xl:col-span-3")}>
-          <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Judge pace</h2>
-          <div className="mt-4 flex flex-1 flex-col justify-between gap-4">
-            <div>
-              <p className="font-mono text-[2rem] font-semibold tabular-nums leading-none text-ink">
-                {slowestMedian === null ? "—" : `${slowestMedian.toFixed(1)}s`}
-              </p>
-              <p className="mt-2 text-[12.5px] leading-snug text-ink-muted">Slowest college median grade time, last hour.</p>
-            </div>
-            <dl className="grid grid-cols-2 gap-2 border-t border-line pt-3">
-              <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-subtle">Flags</dt>
-                <dd className="mt-1 font-mono text-[15px] tabular-nums text-ink">{flags}</dd>
-              </div>
-              <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-subtle">Queued</dt>
-                <dd className="mt-1 font-mono text-[15px] tabular-nums text-ink">{queuedNow}</dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-        <section aria-label="College status" className={cn(panel, "h-full md:col-span-6 xl:col-span-4")}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Colleges</h2>
-            <Link href="/admin/colleges" className="text-[13px] font-medium text-brand hover:underline">
-              Manage
+      <ul aria-label="Headline figures" className={cn(card, "grid grid-cols-2 gap-px overflow-hidden bg-line md:grid-cols-3 xl:grid-cols-5")}>
+        {figures.map((figure) => (
+          // An odd count leaves a gap in the narrower grids, so the last tile stretches over it.
+          <li key={figure.label} className="bg-surface last:col-span-2 md:last:col-span-2 xl:last:col-span-1">
+            <Link href={figure.href} className="block h-full px-6 py-4 transition-colors hover:bg-hover">
+              <span className="block text-[13px] text-ink-muted">{figure.label}</span>
+              <span className={cn("mt-2 block text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums", figure.bad ? "text-danger" : "text-neon-text")}>{figure.value}</span>
+              <span className="mt-1.5 block truncate text-[12.5px] text-ink-subtle">{figure.note}</span>
             </Link>
-          </div>
-          <p className="mt-1 text-[12.5px] text-ink-muted">
-            {activeColleges} active · {staff.tenants.length} total · {queuedNow} queued
-          </p>
-          {collegeStatus.length === 0 ? (
-            <p className="mt-4 flex-1 text-sm text-ink-muted">No colleges yet.</p>
+          </li>
+        ))}
+      </ul>
+
+      <div className="grid flex-1 gap-3 xl:grid-cols-3 xl:grid-rows-[minmax(17rem,1fr)_minmax(auto,1fr)]">
+        <section aria-label="Exam schedule" className={cn(card, "flex flex-col xl:col-span-2")}>
+          <CardHead title={`Exam windows, next ${SCHEDULE_DAYS} days`} note={scheduled ? `${plural(scheduled, "exam")} by the day the window opens, today's finished ones included.` : undefined} href="/admin/incidents" link="Exam controls" />
+          <ScheduleChart days={days} />
+        </section>
+
+        <section aria-label="Open and upcoming exams" className={cn(card, "flex flex-col overflow-hidden")}>
+          <CardHead
+            title={live.length ? "Open now" : recent.length ? "Recently closed" : "Next up"}
+            note={live.length ? `${plural(assigned, "student")} assigned, ${plural(flags, "flag")} raised.` : undefined}
+            href="/admin/incidents"
+            link="All"
+          />
+          {live.length === 0 && upcoming.length === 0 && recent.length === 0 ? (
+            <p className="grid flex-1 place-items-center border-t border-line px-6 py-8 text-center text-[13.5px] text-ink-muted">No exam has been scheduled. Colleges schedule exams from their workspace.</p>
           ) : (
-            <ul className="mt-3 flex-1 space-y-1">
-              {collegeStatus.slice(0, 6).map((college) => (
-                <li key={college.id}>
-                  <CollegeLink href={collegeHref("/staff", college.id)} className="flex items-center justify-between gap-3 rounded-control px-2 py-2 transition-colors hover:bg-hover">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13.5px] font-medium text-ink">{college.name}</span>
-                      <span className="block truncate font-mono text-[11px] text-ink-subtle">
-                        {college.slug} · {college.status}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[12px] tabular-nums text-ink-muted">{college.load} queued</span>
+            <ul className="flex-1 divide-y divide-line border-t border-line">
+              {live.slice(0, SHOWN_OPEN).map((exam) => (
+                <li key={exam.versionId} className="px-6 py-3">
+                  <CollegeLink href={examHref(exam.collegeId, exam.examId, "/monitor")} className="block truncate text-[13.5px] font-medium text-ink hover:text-brand">
+                    {exam.title}
                   </CollegeLink>
+                  <p className="mt-0.5 truncate text-[12.5px] text-ink-muted">
+                    {exam.collegeName}, closes {formatDateTime(exam.closesAt)}
+                  </p>
+                  <CohortBar cohort={exam} className="mt-2 h-1.5" />
+                </li>
+              ))}
+              {upcoming.slice(0, Math.max(0, SHOWN_NEXT - live.length)).map((exam) => (
+                <li key={exam.versionId} className="px-6 py-3">
+                  <CollegeLink href={examHref(exam.collegeId, exam.examId, "")} className="block truncate text-[13.5px] font-medium text-ink hover:text-brand">
+                    {exam.title}
+                  </CollegeLink>
+                  <p className="mt-0.5 truncate text-[12.5px] text-ink-muted">
+                    {exam.college}, opens {formatDateTime(exam.opensAt)}
+                  </p>
+                </li>
+              ))}
+              {recent.map((exam) => (
+                <li key={exam.versionId} className="px-6 py-3">
+                  <CollegeLink href={examHref(exam.collegeId, exam.examId, "/results")} className="block truncate text-[13.5px] font-medium text-ink hover:text-brand">
+                    {exam.title}
+                  </CollegeLink>
+                  <p className="mt-0.5 truncate text-[12.5px] text-ink-muted">
+                    {exam.college}, closed {formatDateTime(exam.closesAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {live.length > 0 && (
+            <ul className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-6 py-3">
+              {SEGMENTS.map((segment) => (
+                <li key={segment.key} className="flex items-center gap-2 text-[12.5px] text-ink-muted">
+                  <span aria-hidden className={cn("size-2 rounded-full", segment.fill)} />
+                  {segment.label}
+                  <span className="font-medium tabular-nums text-ink">{cohort[segment.key]}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
-      </div>
 
-      {live.length > 0 && (
-        <section className={cn(panel, "mt-3")}>
-          <div className="mb-3 flex items-end justify-between gap-3">
-            <div>
-              <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Exams in progress</h2>
-              <p className="mt-1 text-[12.5px] text-ink-muted">Open windows across every college.</p>
-            </div>
-            <Link href="/admin/incidents" className="text-[13px] font-medium text-brand hover:underline">
-              Controls
-            </Link>
-          </div>
-          <div className="overflow-x-auto rounded-control border border-line">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-hover/40">
-                  {["Exam", "College", "Writing", "Handed in", "Waiting", "Flags", "Closes"].map((label) => (
-                    <th key={label} scope="col" className="px-4 py-2.5 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-ink-subtle">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="[&_tr+tr]:border-t [&_tr+tr]:border-line">
-                {live.slice(0, 8).map((exam) => (
-                  <tr key={exam.versionId} className="transition-colors hover:bg-hover/60">
+        <section aria-label="Colleges" className={cn(card, "flex flex-col overflow-hidden xl:col-span-2")}>
+          <CardHead title="Colleges" note="Exams, and judging over the last hour." href="/admin/colleges" link="Manage colleges" />
+          {colleges.length === 0 ? (
+            <p className="grid flex-1 place-items-center border-t border-line px-6 py-8 text-[13.5px] text-ink-muted">No colleges yet. Add one to see its numbers here.</p>
+          ) : (
+            <div className="max-h-96 flex-1 overflow-y-auto">
+              <Table flush head={["College", "Open", "Upcoming", "Waiting", "Graded", "Failed", "Median"]}>
+                {colleges.map((college) => (
+                  <tr key={college.id}>
                     <td className="px-4 py-3 font-medium text-ink">
-                      <CollegeLink href={`/admin/open?college=${exam.collegeId}&next=${encodeURIComponent(`/staff/exams/${exam.examId}/monitor`)}`} className="hover:text-brand">
-                        {exam.title}
+                      <CollegeLink href={collegeHref("/staff", college.id)} className="hover:text-brand">
+                        {college.name}
                       </CollegeLink>
+                      {college.status !== "active" && <span className="ml-2 text-[12px] font-normal capitalize text-warning">{college.status}</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-muted">{exam.collegeName}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.inProgress}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.handedIn}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.notStarted}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink">{exam.flags}</td>
-                    <td className="px-4 py-3 text-ink-muted">{formatDateTime(exam.closesAt)}</td>
+                    <td className="px-4 py-3 tabular-nums text-ink">{college.open}</td>
+                    <td className="px-4 py-3 tabular-nums text-ink">{college.upcoming}</td>
+                    {college.queue ? (
+                      <>
+                        <td className="px-4 py-3 tabular-nums text-ink">{college.waiting}</td>
+                        <td className="px-4 py-3 tabular-nums text-ink">{college.queue.evaluations.completed_last_hour}</td>
+                        <td className={cn("px-4 py-3 tabular-nums", college.queue.evaluations.failed_last_hour ? "text-danger" : "text-ink")}>
+                          {college.queue.evaluations.failed_last_hour}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink-muted">{seconds(college.queue.evaluations.median_seconds_last_hour)}</td>
+                      </>
+                    ) : (
+                      <td colSpan={4} className="px-4 py-3 text-ink-subtle">
+                        No answer
+                      </td>
+                    )}
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </Table>
+            </div>
+          )}
         </section>
-      )}
+
+        <section aria-label="Judging" className={cn(card, "flex flex-col overflow-hidden")}>
+          <CardHead title="Judging" note="Last hour. Times are the slowest college's." href="/admin/status/failed" link="Failed jobs" />
+          <table className="w-full flex-1 border-t border-line text-[13.5px]">
+            <thead>
+              <tr className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">
+                <th scope="col" className="px-6 py-2 text-left font-normal">
+                  <span className="sr-only">Measure</span>
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-normal">Grading</th>
+                <th scope="col" className="px-6 py-2 text-right font-normal">Runs</th>
+              </tr>
+            </thead>
+            <tbody>
+              {judging.map((row) => (
+                <tr key={row.label} className="border-t border-line">
+                  <th scope="row" className="px-6 py-2 text-left font-normal text-ink-muted">{row.label}</th>
+                  {(["evaluations", "runs"] as const).map((kind) => {
+                    const value = row.of(kind);
+                    return (
+                      <td key={kind} className={cn("py-2 text-right tabular-nums last:px-6", kind === "evaluations" && "px-3", row.warn && Number(value) > 0 ? "font-medium text-danger" : "text-ink")}>
+                        {value}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
     </div>
   );
 }
+
+const pill = "inline-flex h-9 items-center gap-2 rounded-control border border-line-strong px-3 text-ink transition-colors hover:bg-hover";

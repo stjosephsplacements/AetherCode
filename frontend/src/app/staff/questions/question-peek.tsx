@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowUpRight } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { Markdown } from "@/components/markdown";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogCancel, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { type Language, nameOf } from "@/lib/languages";
 import { cn } from "@/lib/utils";
 import { deleteDraftVersion } from "./actions";
@@ -31,35 +30,31 @@ export function QuestionPeek({ row, languages, className, children }: { row: Que
     <Dialog>
       <DialogTrigger className={cn("text-left", className)}>{children}</DialogTrigger>
       <DialogContent title={row.title} description={`${row.slug}, version ${row.versionNumber}`} className="w-[min(94vw,760px)]">
-        <div className="min-h-0 space-y-5 overflow-y-auto p-6">
+        <div className="relative min-h-0 space-y-4 overflow-y-auto p-6 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={DIFFICULTY_TONE[row.difficulty]}>{row.difficulty}</Badge>
+            <Badge tone={DIFFICULTY_TONE[row.difficulty]} className="capitalize">{row.difficulty}</Badge>
             {row.status !== "published" && <Badge>{row.inReview ? "In review" : "Draft"}</Badge>}
             {row.audience === "practice" && <Badge tone="brand">Practice</Badge>}
             {row.kind === "coding" && row.status === "draft" && row.sample + row.hidden === 0 && <Badge tone="warning">No tests</Badge>}
+            {row.tags.map((entry) => (
+              <span key={entry} className="rounded-pill bg-hover px-2.5 py-0.5 text-[12.5px] text-ink-muted">
+                {entry}
+              </span>
+            ))}
           </div>
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line sm:grid-cols-4">
+          <dl className="flex flex-wrap gap-px overflow-hidden rounded-[8px] border border-line bg-line">
             {facts.map(([term, value]) => (
-              <div key={term} className="bg-surface px-4 py-3">
-                <dt className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-subtle">{term}</dt>
-                <dd className="mt-1 text-sm font-medium text-ink">{value}</dd>
+              <div key={term} className="flex-1 basis-40 bg-surface px-4 py-2.5">
+                <dt className="text-[12px] text-ink-subtle">{term}</dt>
+                <dd className="mt-0.5 text-[13.5px] font-medium text-ink">{value}</dd>
               </div>
             ))}
           </dl>
-          {row.tags.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Tags">
-              {row.tags.map((entry) => (
-                <li key={entry} className="rounded-pill bg-hover px-2.5 py-0.5 text-[12.5px] text-ink-muted">
-                  {entry}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="max-h-72 overflow-y-auto rounded-control border border-line p-5">
+          <div className="relative max-h-72 overflow-y-auto rounded-[8px] border border-line bg-canvas p-5">
             <Markdown>{row.prompt}</Markdown>
           </div>
         </div>
-        <footer className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
+        <DialogFooter>
           {row.status === "draft" ? (
             <ConfirmDelete
               label="Delete draft"
@@ -68,15 +63,14 @@ export function QuestionPeek({ row, languages, className, children }: { row: Que
               onConfirm={(reason) => deleteDraftVersion(row.versionId, reason)}
             />
           ) : (
-            <span />
+            <DialogCancel>Close</DialogCancel>
           )}
           <Button asChild>
             <Link href={`/staff/questions/${row.versionId}`}>
               {row.status === "published" ? "Open question" : row.kind === "coding" ? "Continue to verify" : "Continue"}
-              <ArrowUpRight />
             </Link>
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

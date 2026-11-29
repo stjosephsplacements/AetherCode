@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CandidateRow, departmentStats, lettermark, orgStats, percent, sortDepartments } from "./stats";
+import { type CandidateRow, departmentStats, orgStats, percent, sortDepartments } from "./stats";
 
 const row = (id: string, department: string, placementId = ""): CandidateRow => ({ id, roll: id, name: id, status: "active", college: "C", batchId: "b", batch: "B", departmentId: department, department: department.toUpperCase(), placementId });
 const rows = [row("1", "cse", "p1"), row("2", "cse"), row("3", "cse", "p2"), row("4", "ece"), row("5", "")];
@@ -33,13 +33,5 @@ describe("orgStats", () => {
     const [org] = orgStats(rows, [{ id: "o", name: "Org", code: "O", status: "active", tracks: [{ id: "p1", label: "P1" }, { id: "p2", label: "P2" }, { id: "p3", label: "P3" }] }]);
     expect(org!.assigned).toBe(2);
     expect(org!.perTrack.map((entry) => entry.assigned)).toEqual([1, 1, 0]);
-  });
-});
-
-describe("lettermark", () => {
-  it("takes two letters", () => {
-    expect(lettermark("Zoho Corporation")).toBe("ZC");
-    expect(lettermark("infosys")).toBe("IN");
-    expect(lettermark("")).toBe("?");
   });
 });

@@ -77,7 +77,7 @@ export function PracticeList({ problems, hideTopic = false }: { problems: Practi
           {problems.length === 0 ? "No practice problems yet. Your faculty adds them here." : "No problems match these filters."}
         </p>
       ) : (
-        <ul className="mt-4 overflow-hidden rounded-3xl border border-line bg-surface shadow-[var(--shadow-panel)]">
+        <ul className="mt-4 overflow-hidden rounded-3xl border border-line bg-surface">
           {paged.rows.map((problem, index) => (
             <li key={problem.question_id} className={cn(index > 0 && "border-t border-line")}>
               <Link href={`/student/practice/${problem.question_id}`} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-hover">

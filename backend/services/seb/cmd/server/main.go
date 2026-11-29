@@ -35,6 +35,7 @@ import (
 )
 
 func main() {
+	httpx.ExitIfHealthcheck()
 	contextValue, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(contextValue); err != nil {

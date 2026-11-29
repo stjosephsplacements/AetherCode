@@ -1,12 +1,12 @@
 "use client";
 
-import { DownloadSimple, FileText, UploadSimple, X } from "@phosphor-icons/react/ssr";
+import { UploadSimple } from "@phosphor-icons/react/ssr";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { CredentialsTable } from "@/components/staff/credentials";
 import { Field, FormMessage, Select, SubmitButton, TextArea, initialActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogCancel, dialogFooter } from "@/components/ui/dialog";
 import type { Department } from "@/lib/api-types";
 import { MAX_STAFF_ROWS, parseStaffLines } from "@/lib/staff-csv";
 import { cn } from "@/lib/utils";
@@ -126,7 +126,6 @@ export function ImportStaffDialog({
                 onClick={downloadTemplate}
                 className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline"
               >
-                <DownloadSimple className="size-3.5" />
                 Download template
               </button>
             </div>
@@ -143,22 +142,14 @@ export function ImportStaffDialog({
                 void loadFile(event.dataTransfer.files[0]);
               }}
               className={cn(
-                "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-surface border-2 border-dashed px-6 py-7 text-center transition-all",
-                dragging
-                  ? "border-brand bg-brand-soft/50 ring-4 ring-brand/15"
-                  : "border-line-strong hover:border-brand/60 hover:bg-hover/40"
+                "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed px-6 py-6 text-center transition-colors",
+                dragging ? "border-neon bg-neon/10" : "border-line-strong hover:border-ink-subtle hover:bg-hover/40"
               )}
             >
-              <div className="grid size-10 place-items-center rounded-pill bg-surface shadow-[var(--shadow-hairline)] border border-line">
-                <UploadSimple className="size-5 text-brand" />
-              </div>
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-ink">
                   {fileName ? (
-                    <span className="inline-flex items-center gap-1.5 text-brand">
-                      <FileText className="size-4" />
-                      {fileName}
-                    </span>
+                    <span className="text-ink">{fileName}</span>
                   ) : (
                     "Click to upload or drag and drop CSV"
                   )}
@@ -182,7 +173,7 @@ export function ImportStaffDialog({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface p-2.5 text-xs">
                 <div className="flex items-center gap-2">
                   <Badge tone={rows.length > 0 && problems.length === 0 ? "success" : "neutral"}>
-                    {rows.length} valid {rows.length === 1 ? "staff" : "staff"}
+                    {rows.length} valid staff
                   </Badge>
                   {problems.length > 0 && <Badge tone="danger">{problems.length} errors</Badge>}
                 </div>
@@ -200,7 +191,6 @@ export function ImportStaffDialog({
                     className="inline-flex items-center gap-1 text-ink-muted hover:text-danger"
                     title="Remove file"
                   >
-                    <X className="size-3.5" />
                     Clear
                   </button>
                 </div>
@@ -238,9 +228,6 @@ export function ImportStaffDialog({
 
           <FormMessage state={state} />
 
-          <SubmitButton>
-            {rows.length > 0 ? `Import ${rows.length} staff` : "Add staff"}
-          </SubmitButton>
 
           {state.failed && state.failed.length > 0 && (
             <ul className="space-y-1 rounded-control border border-danger/20 bg-danger/5 p-3 text-[13px] text-danger">
@@ -255,6 +242,12 @@ export function ImportStaffDialog({
               <CredentialsTable filename="staff-passwords.csv" rows={state.created} />
             </div>
           )}
+          <div className={dialogFooter}>
+            <DialogCancel>Close</DialogCancel>
+            <SubmitButton>
+              {rows.length > 0 ? `Import ${rows.length} staff` : "Add staff"}
+            </SubmitButton>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

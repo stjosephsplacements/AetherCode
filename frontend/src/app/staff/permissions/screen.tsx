@@ -1,14 +1,13 @@
-import type { RoleName } from "@/lib/api-types";
-import { Lock, ShieldCheck } from "@phosphor-icons/react/ssr";
+import type { RoleName, Tenant } from "@/lib/api-types";
+import { Lock } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { panel } from "@/app/admin/_dashboard/panel";
-import { EmptyState, LoadError, PageHeader } from "@/components/staff/page-header";
-import { Badge } from "@/components/ui/card";
-import { lettermark } from "@/lib/lettermark";
+import { card } from "@/app/admin/_dashboard/blocks";
+import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { type CataloguePermission, groupResources } from "@/lib/permissions";
 import { ROLE_SHORT, STAFF_ROLES } from "@/lib/rbac";
 import { inColleges } from "@/lib/server/colleges";
+import { fetchAllPages } from "@/lib/server/fetch-all";
 import { gateway } from "@/lib/server/gateway";
 import { describeAccounts, listRoleAssignments, listSuperAdmins } from "@/lib/server/people";
 import { collegesFor, requireStaff } from "@/lib/server/staff";
@@ -40,13 +39,8 @@ export async function PermissionsScreen({
   const staff = await requireStaff();
   if (!staff.canManageAccounts) redirect(basePath.startsWith("/admin") ? "/admin" : "/staff");
   const { person, scope: scopeParam, college: collegeParam } = await searchParams;
-  // Admin opens on platform scope; college links stay college unless `scope=platform` is set.
-  const scope: "college" | "platform" =
-    staff.isPlatformAdmin &&
-    (scopeParam === "platform" || collegeParam === "platform" || (defaultScope === "platform" && !scopeParam && !collegeParam))
-      ? "platform"
-      : "college";
-
+  // Only the admin console grants platform-wide. The college workspace deals in this college's staff and nothing wider.
+  const platformView = basePath === "/admin/permissions" && staff.isPlatformAdmin;
   let data;
   try {
     const colleges = collegesFor(staff);
@@ -67,7 +61,10 @@ export async function PermissionsScreen({
       }),
     ]);
     const catalogue = asCatalogue(cataloguePayload);
-    const superAdmins = staff.isPlatformAdmin ? await listSuperAdmins(staff.tenants, staff.viewer).catch(() => []) : [];
+    // The working college arrives without a name; a platform administrator holds the list that has it.
+    const tenants = platformView ? await fetchAllPages<Tenant>("/tenant/v1/tenants").catch(() => []) : [];
+    const superAdmins = platformView ? await listSuperAdmins(tenants, staff.viewer).catch(() => []) : [];
+    const collegeName = (id: string) => tenants.find((tenant) => tenant.id === id)?.display_name ?? "";
     const people = [
       ...superAdmins.map((admin) => ({
         principalId: admin.principalId,
@@ -78,19 +75,22 @@ export async function PermissionsScreen({
         root: admin.root,
       })),
       ...perCollege
-        .flatMap(({ college, value }) => (value ?? []).map((entry) => ({ ...entry, collegeId: college.id, collegeName: college.name, root: false })))
+        .flatMap(({ college, value }) => (value ?? []).map((entry) => ({ ...entry, collegeId: college.id, collegeName: college.name || collegeName(college.id), root: false })))
         .sort((a, b) => a.name.localeCompare(b.name) || a.collegeName.localeCompare(b.collegeName)),
     ];
     const chosen =
       people.find((entry) => entry.principalId === person && (!collegeParam ? entry.collegeId !== "platform" || scopeParam === "platform" || defaultScope === "platform" : entry.collegeId === collegeParam)) ??
       null;
     const viewerIsRoot = superAdmins.some((admin) => admin.root && admin.principalId === staff.viewer.principalId);
+    // A college member's grants stay in their college unless "Every college" is asked for.
+    const scope: "college" | "platform" =
+      platformView && (scopeParam === "platform" || collegeParam === "platform" || chosen?.collegeId === "platform") ? "platform" : "college";
     const path =
       scope === "platform"
         ? `/user/v1/staff/${chosen?.principalId}/permissions`
         : `/user/v1/tenants/${chosen?.collegeId}/staff/${chosen?.principalId}/permissions`;
     const held = chosen && !chosen.root ? ((await gateway<{ permissions?: string[]; items?: string[] }>(path).catch(() => ({ permissions: [] })))?.permissions ?? []) : [];
-    data = { groups: groupResources(catalogue), people, chosen, held, viewerIsRoot, catalogueCount: catalogue.length };
+    data = { groups: groupResources(catalogue), people, scope, chosen, held, viewerIsRoot, catalogueCount: catalogue.length };
   } catch (error) {
     return (
       <div className="animate-enter">
@@ -100,113 +100,107 @@ export async function PermissionsScreen({
     );
   }
 
-  const { groups, people, chosen, held, viewerIsRoot, catalogueCount } = data;
-  const href = (principalId: string, collegeId: string, scopeKind = scope) =>
+  const { groups, people, scope, chosen, held, viewerIsRoot, catalogueCount } = data;
+  const href = (principalId: string, collegeId: string, scopeKind = collegeId === "platform" ? "platform" : "college") =>
     `${basePath}?person=${principalId}&college=${collegeId}${scopeKind === "platform" ? "&scope=platform" : ""}`;
   const list = people.map((entry) => ({ ...entry, href: href(entry.principalId, entry.collegeId) }));
   const verbCount = groups.reduce((sum, group) => sum + group.resources.reduce((inner, resource) => inner + resource.verbs.length, 0), 0);
 
+  const editorNote = chosen?.root
+    ? { title: "Every permission, fixed.", text: "The root administrator holds every permission across every college. It cannot be edited or removed." }
+    : chosen && chosen.collegeId === "platform" && !viewerIsRoot
+      ? { title: "Managed by the root.", text: "Only the root administrator edits a super admin's permissions." }
+      : null;
+
   return (
-    <div className="animate-enter space-y-6">
-      <PageHeader
-        title="Permissions"
-        description={`${people.length} people · ${verbCount || catalogueCount} grantable${chosen ? ` · ${held.length} extra for ${chosen.name}` : ""}. Grants stack on top of the role.`}
-      />
+    // Fills the window on wide screens, so each column scrolls by itself and Save stays in view.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4 xl:-mb-12 xl:h-[calc(100%+4rem)]">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Permissions</h1>
+        <p className="text-[13px] text-ink-muted">
+          {people.length} {people.length === 1 ? "person" : "people"}, {verbCount || catalogueCount} permissions to grant. Grants add to what a role already allows.
+        </p>
+      </header>
 
       {people.length === 0 ? (
-        <section className={cn(panel)}>
-          <EmptyState>
-            <p className="mb-3 text-[15px] font-medium text-ink">No staff yet</p>
-            Create a staff account first, then come back to give them permissions.
-          </EmptyState>
+        <section className={cn(card, "px-6 py-14 text-center")}>
+          <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">No staff yet.</h2>
+          <p className="mt-2 text-[14px] text-ink-muted">Create a staff account first, then come back to give them permissions.</p>
         </section>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-          <section aria-label="People">
-            <div className="mb-3">
-              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">People</h2>
-              <p className="mt-0.5 text-[13px] text-ink-muted">Choose who to grant extras to.</p>
-            </div>
-            <PeopleList people={list} chosen={chosen} showCollege={staff.isPlatformAdmin} />
-          </section>
+        <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[18rem_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]">
+          <PeopleList people={list} chosen={chosen} showCollege={platformView} />
 
-          <div className="flex min-w-0 flex-col gap-4">
-            {!chosen ? (
-              <section className={cn(panel, "flex flex-1 flex-col justify-center")}>
-                <EmptyState>
-                  <span className="mx-auto mb-3 grid size-11 place-items-center rounded-control bg-brand/15 text-brand">
-                    <ShieldCheck className="size-5" />
-                  </span>
-                  <p className="mb-2 text-[15px] font-medium text-ink">Select a person</p>
-                  Choose someone on the left to see and change what they can do.
-                </EmptyState>
-              </section>
-            ) : (
-              <>
-                {/* Focal: selected person */}
-                <section aria-label="Selected person" className={cn(panel)}>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[14px] font-semibold text-brand-soft-ink">
-                      {lettermark(chosen.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12px] text-ink-muted">Selected</p>
-                      <h2 className="mt-0.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">{chosen.name}</h2>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {chosen.labels.map((label) => (
-                          <Badge key={label}>{label}</Badge>
-                        ))}
-                        {staff.isPlatformAdmin && <span className="text-[12px] text-ink-subtle">{chosen.collegeName}</span>}
-                        {!chosen.root && <span className="font-mono text-[12px] tabular-nums text-ink-subtle">{held.length} extra</span>}
-                      </div>
-                    </div>
-                    {staff.isPlatformAdmin && chosen.collegeId !== "platform" && (
-                      <div className="inline-flex rounded-control border border-line bg-sidebar p-0.5 text-[13px]" role="group" aria-label="Where these apply">
-                        {(["college", "platform"] as const).map((kind) => (
-                          <Link
-                            key={kind}
-                            href={href(chosen.principalId, chosen.collegeId, kind)}
-                            aria-current={scope === kind ? "true" : undefined}
-                            className={cn(
-                              "rounded-chip px-3 py-1.5 transition-colors",
-                              scope === kind ? "bg-surface font-medium text-ink shadow-[var(--shadow-hairline)]" : "text-ink-muted hover:text-ink",
-                            )}
-                          >
-                            {kind === "college" ? "This college" : "Every college"}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
+          {!chosen ? (
+            /* As tall as the list beside it: the prompt in the middle, how grants work along the foot. */
+            <section aria-label="How grants work" className={cn(card, "flex flex-col overflow-hidden")}>
+              <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+                <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">Choose a person.</h2>
+                <p className="mt-2 max-w-[56ch] text-[14px] text-ink-muted">Pick someone from the list to see and change what they can do beyond their role.</p>
+              </div>
+              <dl className="grid gap-px border-t border-line bg-line md:grid-cols-3">
+                {[
+                  { term: "On top of the role", text: "A grant adds access. It never takes away what the role already allows." },
+                  { term: "See comes along", text: "Giving Change or Delete also gives See, which they depend on." },
+                  { term: platformView ? "One college or all" : "This college only", text: platformView ? "A grant applies to one college, or to every college when you choose that." : "A grant given here applies inside this college." },
+                ].map((item) => (
+                  <div key={item.term} className="bg-surface px-6 py-5">
+                    <dt className="text-[13.5px] font-medium text-ink">{item.term}</dt>
+                    <dd className="mt-1.5 text-[12.5px] leading-relaxed text-ink-muted">{item.text}</dd>
                   </div>
-                </section>
-
-                <section aria-label="Permission editor" className={cn(panel, "flex-1")}>
-                  {chosen.root ? (
-                    <div className="text-sm text-ink-muted">
-                      <p className="mb-1 flex items-center gap-2 text-[14px] font-medium text-ink">
-                        <Lock className="size-4" />
-                        Every permission, fixed
-                      </p>
-                      The root administrator holds every permission across every college. It cannot be edited or removed, so there is nothing to change here.
+                ))}
+              </dl>
+            </section>
+          ) : (
+            <div className="flex min-h-0 min-w-0 flex-col gap-3">
+              <section aria-label="Selected person" className={cn(card, "flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4")}>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink">{chosen.name}</h2>
+                  <p className="mt-0.5 truncate text-[12.5px] text-ink-muted">
+                    {[...chosen.labels, ...(platformView ? [chosen.collegeName] : []), ...(chosen.root ? [] : [`${held.length} extra`])].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                {platformView && chosen.collegeId !== "platform" && (
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[12.5px] text-ink-muted">Grants apply to</span>
+                    <div className="inline-flex rounded-[8px] border border-line bg-canvas p-0.5 text-[13px]" role="group" aria-label="Where these apply">
+                      {(["college", "platform"] as const).map((kind) => (
+                        <Link
+                          key={kind}
+                          href={href(chosen.principalId, chosen.collegeId, kind)}
+                          aria-current={scope === kind ? "true" : undefined}
+                          className={cn("rounded-[6px] border px-3 py-1.5 transition-colors", scope === kind ? "border-neon/40 bg-neon/10 font-medium text-ink" : "border-transparent text-ink-muted hover:text-ink")}
+                        >
+                          {kind === "college" ? "This college" : "Every college"}
+                        </Link>
+                      ))}
                     </div>
-                  ) : chosen.collegeId === "platform" && !viewerIsRoot ? (
-                    <p className="text-sm text-ink-muted">Only the root administrator edits a super admin&apos;s permissions.</p>
-                  ) : (
-                    <PermissionEditor
-                      key={`${chosen.collegeId}-${chosen.principalId}-${scope}`}
-                      groups={groups}
-                      initial={held}
-                      canGrantPlatformOnly={staff.isPlatformAdmin}
-                      onSave={async (permissions) => {
-                        "use server";
-                        return savePermissions(chosen.principalId, scope, permissions, basePath);
-                      }}
-                    />
-                  )}
+                  </div>
+                )}
+              </section>
+
+              {editorNote ? (
+                <section aria-label="Permission editor" className={cn(card, "px-6 py-8")}>
+                  <h3 className="flex items-center gap-3 font-[family-name:var(--font-display-serif)] text-[2rem] leading-tight text-ink">
+                    <Lock aria-hidden className="size-6 text-ink-subtle" />
+                    {editorNote.title}
+                  </h3>
+                  <p className="mt-2 max-w-[60ch] text-[14px] text-ink-muted">{editorNote.text}</p>
                 </section>
-              </>
-            )}
-          </div>
+              ) : (
+                <PermissionEditor
+                  key={`${chosen.collegeId}-${chosen.principalId}-${scope}`}
+                  groups={groups}
+                  initial={held}
+                  canGrantPlatformOnly={platformView}
+                  onSave={async (permissions) => {
+                    "use server";
+                    return savePermissions(chosen.principalId, scope, permissions, basePath);
+                  }}
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

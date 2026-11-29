@@ -74,11 +74,10 @@ func (repository *Postgres) AuthenticateSSO(contextValue context.Context, comman
 	`, principalID); err != nil {
 		return app.Session{}, fmt.Errorf("update SSO principal: %w", err)
 	}
-	ssoVerifiedAt := time.Now().UTC()
 	if err := createRefreshSession(contextValue, transaction, refreshSessionCommand{
 		PrincipalID: principalID, FamilyID: command.RefreshFamilyID, TokenID: command.RefreshTokenID,
 		TokenHash: command.RefreshTokenHash, ExpiresAt: command.RefreshExpiresAt, AccessTokenID: command.AccessTokenID,
-		AccessExpiresAt: command.AccessExpiresAt, UserAgent: command.UserAgent, MFAVerifiedAt: &ssoVerifiedAt,
+		AccessExpiresAt: command.AccessExpiresAt, UserAgent: command.UserAgent,
 	}); err != nil {
 		return app.Session{}, err
 	}
@@ -101,7 +100,7 @@ func (repository *Postgres) AuthenticateSSO(contextValue context.Context, comman
 	if err := transaction.Commit(contextValue); err != nil {
 		return app.Session{}, fmt.Errorf("commit SSO login: %w", err)
 	}
-	return app.Session{PrincipalID: principalID, AuthzRevision: 1, MFAVerifiedAt: &ssoVerifiedAt}, nil
+	return app.Session{PrincipalID: principalID, AuthzRevision: 1}, nil
 }
 
 // DueDirectorySync returns accounts waiting to be copied to the provider.

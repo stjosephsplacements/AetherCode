@@ -10,7 +10,7 @@ export function SimilarityTokenViz({ align }: { align: SimilarityAlign }) {
     shared: align.shared[index],
   }));
   return (
-    <section className="mt-6 overflow-hidden rounded-panel border border-line bg-surface">
+    <section className="overflow-hidden rounded-panel border border-line bg-surface">
       <header className="border-b border-line bg-sunken px-4 py-2 text-[13px] text-ink-muted">
         Token alignment (winnowing normalisation) · MOSS score {Math.round(align.score * 100)}% · {align.shared_fingerprints} shared fingerprints
       </header>

@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle } from "@phosphor-icons/react/ssr";
+import { ArrowRight } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -31,12 +31,9 @@ export default async function CompletedPage({ searchParams }: { searchParams: Pr
       <LiveRefresh topics={["grading"]} />
       <PageHeader title="Completed" description="Exams you've finished. Results show once your teacher releases them." />
       {finished.length === 0 ? (
-        <EmptyState>
-          <CheckCircle className="mx-auto mb-3 size-6 text-ink-subtle" />
-          Exams you finish appear here.
-        </EmptyState>
+        <div><EmptyState>Exams you finish appear here.</EmptyState></div>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface shadow-[var(--shadow-panel)]">
+        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {paged.rows.map((attempt) => {
             const [label, tone] = STATE[attempt.lifecycle_state as keyof typeof STATE];
             return (
@@ -47,7 +44,7 @@ export default async function CompletedPage({ searchParams }: { searchParams: Pr
                     <p className="mt-0.5 text-[12.5px] text-ink-muted">{formatDateTime(attempt.submitted_at ?? attempt.submission_deadline)}</p>
                   </div>
                   <Badge tone={tone}>{label}</Badge>
-                  <span className="inline-flex items-center gap-1 text-[13px] font-medium text-brand">
+                  <span className="inline-flex items-center gap-1 text-[13px] font-medium text-ink">
                     View result <ArrowRight className="size-3.5" />
                   </span>
                 </Link>

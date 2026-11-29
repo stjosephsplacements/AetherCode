@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Checkbox, TextArea, TextInput } from "@/components/staff/form";
+import { Checkbox, Field, TextArea, TextInput } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createContest } from "./actions";
@@ -29,8 +29,10 @@ export function CreateContestForm({ collegeId, questions }: { collegeId: string;
   };
 
   return (
-    <form className="grid gap-3 rounded-lg border border-line p-4 md:grid-cols-2" action={createContest.bind(null, collegeId)}>
-      <TextInput name="title" placeholder="Title" required className="md:col-span-2" />
+    <form className="grid gap-4 border-t border-line px-6 py-5 md:grid-cols-2" action={createContest.bind(null, collegeId)}>
+      <Field label="Title" htmlFor="contest-title" className="md:col-span-2">
+        <TextInput id="contest-title" name="title" required />
+      </Field>
       <input type="hidden" name="question_ids" value={questionIds} />
       <fieldset className="md:col-span-2 space-y-2">
         <legend className="text-sm font-medium text-ink">
@@ -72,9 +74,15 @@ export function CreateContestForm({ collegeId, questions }: { collegeId: string;
           </ul>
         )}
       </fieldset>
-      <TextInput name="starts_at" type="datetime-local" required />
-      <TextInput name="ends_at" type="datetime-local" required />
-      <TextArea name="description" placeholder="Description" className="md:col-span-2" rows={3} />
+      <Field label="Starts" htmlFor="contest-starts">
+        <TextInput id="contest-starts" name="starts_at" type="datetime-local" required />
+      </Field>
+      <Field label="Ends" htmlFor="contest-ends">
+        <TextInput id="contest-ends" name="ends_at" type="datetime-local" required />
+      </Field>
+      <Field label="Description" htmlFor="contest-description" className="md:col-span-2">
+        <TextArea id="contest-description" name="description" rows={3} />
+      </Field>
       <div className="md:col-span-2">
         <Button type="submit" disabled={selected.size === 0}>
           Create contest

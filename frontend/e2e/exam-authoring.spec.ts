@@ -1,9 +1,9 @@
-// Staff create an exam through the browser: fill in the new-exam form (title, dates, duration),
-// add a question on the exam page, publish the exam, and assign it to a batch.
+// Staff set up an exam through the browser in its four steps: details, questions picked from the bank,
+// review and publish, then assigning it to a batch.
 import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp } from "./seed";
-import { adminEmail, adminPassword, adminTotpSecret, dismissOnboarding, freshTotp, pickDateTime } from "./support";
+import { adminEmail, adminPassword, dismissCookies, dismissOnboarding, pickDateTime } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 
@@ -17,8 +17,6 @@ test("staff create, build and publish an exam through the UI", async ({ page }) 
   await page.getByLabel("Roll number or username").fill(adminEmail);
   await page.locator("#password").fill(adminPassword);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await page.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await page.getByRole("button", { name: /verify and sign in/i }).click();
   await page.waitForURL("**/admin");
   await page.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
   await dismissOnboarding(page);
@@ -26,6 +24,7 @@ test("staff create, build and publish an exam through the UI", async ({ page }) 
   // Create the exam through the new-exam form.
   const title = `UI exam ${run}`;
   await page.goto("/staff/exams/new");
+  await dismissCookies(page);
   await page.getByLabel("Title").fill(title);
   const onFiveMinutes = (d: Date) => {
     const rounded = new Date(d);
@@ -39,34 +38,37 @@ test("staff create, build and publish an exam through the UI", async ({ page }) 
   await pickDateTime(page, "exam-opens", local(opens));
   await pickDateTime(page, "exam-closes", local(closes));
   await page.locator("#exam-duration").fill("60");
-  await page.getByRole("button", { name: "Create exam" }).click();
+  await page.getByRole("button", { name: "Save and add questions" }).click();
   await page.waitForURL((url) => url.pathname.match(/\/staff\/exams\/[0-9a-f-]+$/) !== null, { timeout: 60_000 });
 
-  // The exam page shows draft status and has no questions.
+  // Step two: a draft with no questions yet.
   await expect(page.getByText("Draft").first()).toBeVisible();
   await expect(page.getByText("No questions yet.")).toBeVisible();
 
-  // Add the seeded question.
-  const questionSelect = page.locator("#add-question");
-  await expect(questionSelect).toBeVisible({ timeout: 30_000 });
-  await questionSelect.click();
-  const match = page.getByRole("option", { name: new RegExp(seed.questionTitle) });
-  await expect(match, "the seeded question appears in the dropdown").toBeVisible();
-  await match.click();
+  // Tick the seeded question in the bank and add it.
+  const bank = page.getByRole("group", { name: "Question bank" });
+  await expect(bank).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("searchbox", { name: "Search the question bank" }).fill(seed.questionTitle);
+  await bank.getByRole("button", { name: new RegExp(seed.questionTitle) }).click();
   await page.locator("#add-marks").fill("15");
   await page.getByRole("button", { name: "Add question" }).click();
   const questionRow = page.getByRole("row").filter({ hasText: seed.questionTitle });
   await expect(questionRow).toBeVisible({ timeout: 30_000 });
   await expect(questionRow.getByRole("cell", { name: "15", exact: true })).toBeVisible();
+  await expect(bank.getByRole("button", { name: new RegExp(seed.questionTitle) })).toBeDisabled();
 
-  // Publish.
+  // Step three: review, then publish after confirming.
+  await page.getByRole("link", { name: "Continue to review" }).click();
+  await expect(page.getByRole("list", { name: "Checks" })).toContainText("1 question added.", { timeout: 30_000 });
   await page.getByRole("button", { name: "Publish exam" }).click();
+  await page.getByRole("button", { name: "Publish now" }).click();
+  await page.waitForURL((url) => url.searchParams.get("step") === "students", { timeout: 60_000 });
   await expect(page.getByText("Published").first()).toBeVisible({ timeout: 60_000 });
 
-  // Assign to the seeded batch.
+  // Step four: assign to the seeded batch.
   // Batches are ticked as tiles; the window defaults to the exam's own.
   // A page that loads while the administrator's request budget is spent shows "rate limit exceeded"; reload until it renders.
-  const batchTiles = page.getByRole("group", { name: /batch/i });
+  const batchTiles = page.getByRole("group", { name: /^batch/i });
   await expect(async () => {
     if (!(await batchTiles.isVisible())) await page.reload();
     await expect(batchTiles).toBeVisible({ timeout: 8_000 });
@@ -74,6 +76,7 @@ test("staff create, build and publish an exam through the UI", async ({ page }) 
   await batchTiles.getByRole("button", { name: new RegExp(`E2E-${run}`) }).click();
   await page.getByRole("button", { name: "Assign to 1 selected" }).click();
   await expect(page.getByText("Assigned to 1 batch.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("All set. Assigned students see this exam")).toBeVisible({ timeout: 30_000 });
 
   // The exam appears in the staff exam list.
   await expect(async () => {

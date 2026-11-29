@@ -54,5 +54,3 @@ export function orgStats(rows: CandidateRow[], orgs: OrgRow[]): OrgStat[] {
     return { org, assigned: perTrack.reduce((sum, entry) => sum + entry.assigned, 0), perTrack };
   });
 }
-
-export { lettermark } from "@/lib/lettermark";

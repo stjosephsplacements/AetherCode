@@ -40,8 +40,7 @@ type Request struct {
 // identity-validation path. The verifier owns cryptographic token validation;
 // Authz compares the verified principal with the request before policy lookup.
 type VerifiedIdentity struct {
-	PrincipalID   string
-	MFAVerifiedAt *time.Time
+	PrincipalID string
 }
 
 // IdentityAssertionVerifier verifies a short-lived identity assertion minted
@@ -164,39 +163,6 @@ func (AuthenticationError) Error() string {
 	return "identity assertion is invalid"
 }
 
-// MFARequiredError signals that the operation is allowed by policy but the
-// bearer must re-verify MFA before it can proceed.
-type MFARequiredError struct{}
-
-func (MFARequiredError) Error() string {
-	return "this operation requires recent MFA verification"
-}
-
-const mfaStepUpMaxAge = 5 * time.Minute
-
-var mfaElevatedOperations = map[string]map[string]struct{}{
-	"permission_grants": {"write": {}, "delete": {}},
-	"roles":             {"write": {}, "delete": {}},
-	"role_overwrites":   {"write": {}, "delete": {}},
-	"question_exports":  {"read": {}},
-	"accounts":          {"write": {}},
-	// Student webcam images and the proctor evidence export: VIEW_STUDENT_PII is an
-	// elevated flag (ADR-0066), so reading them needs a recent MFA check too.
-	"snapshots":        {"read": {}},
-	"proctor_evidence": {"read": {}},
-	// A talent card releases a student's results to a recruiter.
-	"talent_cards": {"write": {}, "delete": {}},
-}
-
-func requiresMFAStepUp(resourceType, action string) bool {
-	actions, found := mfaElevatedOperations[resourceType]
-	if !found {
-		return false
-	}
-	_, required := actions[action]
-	return required
-}
-
 type route struct {
 	Audience       string
 	ActionPrefix   string
@@ -216,8 +182,10 @@ type route struct {
 var routes = map[string]route{
 	"tenant": {
 		Audience: "aether_tenant", ActionPrefix: "tenant", ResourcePrefix: "tenant",
-		GlobalResources: resourceSet("tenants", "placement_organizations", "provisioning_requests", "branding"),
-		Resources:       resourceSet("tenants", "departments", "batches", "branding", "retention_policies", "legal_holds", "placement_organizations", "provisioning_requests"),
+		GlobalResources: resourceSet("tenants", "placement_organizations", "provisioning_requests"),
+		// Branding exists once for the platform (no tenant) and once per college (ADR-0059).
+		OptionalTenantResources: resourceSet("branding"),
+		Resources:               resourceSet("tenants", "departments", "batches", "branding", "retention_policies", "legal_holds", "placement_organizations", "provisioning_requests"),
 	},
 	"user": {
 		Audience: "aether_users", ActionPrefix: "user", ResourcePrefix: "users",
@@ -302,7 +270,7 @@ func (service *Service) Authorize(contextValue context.Context, request Request)
 		return Decision{}, err
 	}
 	assertionStarted := time.Now()
-	identity, err := service.verifyIdentityAssertion(contextValue, validated)
+	_, err = service.verifyIdentityAssertion(contextValue, validated)
 	telemetry.ObserveStage("verify_assertion", assertionStarted, err)
 	if err != nil {
 		return Decision{}, err
@@ -370,12 +338,7 @@ func (service *Service) Authorize(contextValue context.Context, request Request)
 			matchingScopes = append(matchingScopes, scope)
 		}
 	}
-	// A read refused for a stale MFA check is audited as not allowed, never as granted.
-	mfaStale := false
-	if len(matchingScopes) > 0 && service.requireIdentityAssertion && requiresMFAStepUp(validated.ResourceType, validated.Action) {
-		mfaStale = identity.MFAVerifiedAt == nil || service.now().Sub(*identity.MFAVerifiedAt) > mfaStepUpMaxAge
-	}
-	granted := len(matchingScopes) > 0 && !mfaStale
+	granted := len(matchingScopes) > 0
 	auditErr := service.auditStaffWrite(contextValue, validated, snapshot.Assignments, granted)
 	if auditErr != nil && granted && isPIIEvidenceRead(validated) {
 		// Student images are not released without a record of who asked.
@@ -383,9 +346,6 @@ func (service *Service) Authorize(contextValue context.Context, request Request)
 	}
 	if len(matchingScopes) == 0 {
 		return decision, nil
-	}
-	if mfaStale {
-		return Decision{}, MFARequiredError{}
 	}
 	decision.Allowed = true
 	decision.Scopes = uniqueScopes(matchingScopes)
@@ -519,9 +479,10 @@ func assignmentApplies(
 		if request.ResourceType == "staff_audit" && assignment.Role != centralauthz.RoleCollegeAdmin {
 			return false
 		}
-		// Roles and overwrites belong to college administrators, and to custom roles that hold the
-		// permission (the role bits decide).
-		if (request.ResourceType == "roles" || request.ResourceType == "role_overwrites") &&
+		// Roles and overwrites, and changes to how the whole college looks (ADR-0059), belong to
+		// college administrators, and to custom roles that hold the permission (the role bits decide).
+		changesBranding := request.ResourceType == "branding" && request.Action != "read"
+		if (request.ResourceType == "roles" || request.ResourceType == "role_overwrites" || changesBranding) &&
 			assignment.Role != centralauthz.RoleCollegeAdmin && assignment.Role != centralauthz.RoleCustom {
 			return false
 		}
@@ -534,6 +495,20 @@ func assignmentApplies(
 		// Global question-bank authoring (ADR-0020 / ADR-0089).
 		if staffAuthoring && request.TenantID == "" {
 			return true
+		}
+		// The placement directory (ADR-0102): every college's name, departments and
+		// batches, and the placement departments. Read only.
+		if request.TargetService == "tenant" {
+			if request.Action != "read" {
+				return false
+			}
+			switch request.ResourceType {
+			case "tenants", "placement_organizations":
+				return request.TenantID == ""
+			case "departments", "batches":
+				return request.TenantID != ""
+			}
+			return false
 		}
 		if request.TenantID == "" {
 			return false

@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp } from "./seed";
-import { adminEmail, adminPassword, adminTotpSecret, dismissOnboarding, freshTotp } from "./support";
+import { adminEmail, adminPassword, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 
@@ -14,8 +14,6 @@ test("results, similarity and the live monitor controls", async ({ page }) => {
   await page.getByLabel("Roll number or username").fill(adminEmail);
   await page.locator("#password").fill(adminPassword);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await page.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await page.getByRole("button", { name: /verify and sign in/i }).click();
   await page.waitForURL("**/admin");
   await page.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
   await dismissOnboarding(page);
@@ -62,8 +60,6 @@ test("the student roster exports a CSV", async ({ page }) => {
   await page.getByLabel("Roll number or username").fill(adminEmail);
   await page.locator("#password").fill(adminPassword);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await page.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await page.getByRole("button", { name: /verify and sign in/i }).click();
   await page.waitForURL("**/admin");
   await page.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff/students")}`);
   await dismissOnboarding(page);

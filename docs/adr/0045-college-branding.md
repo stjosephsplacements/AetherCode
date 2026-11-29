@@ -1,6 +1,6 @@
 # ADR-0045: College branding as deployment configuration
 
-- Status: accepted
+- Status: accepted; the file is now only the fallback (ADR-0059, ADR-0098)
 - Date: 2026-10-21
 
 ## Context

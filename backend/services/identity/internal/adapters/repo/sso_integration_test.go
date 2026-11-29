@@ -25,7 +25,7 @@ func TestSingleSignOn(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	pool := migratedPool(ctx, t)
-	repository, err := repo.NewPostgres(pool, map[string][]byte{"k": make([]byte, 32)}, "k")
+	repository, err := repo.NewPostgres(pool)
 	require.NoError(t, err)
 
 	hash, err := domain.HashPassword("Generated2345")

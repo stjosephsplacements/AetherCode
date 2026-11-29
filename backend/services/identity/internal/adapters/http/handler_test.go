@@ -45,14 +45,6 @@ func (fake *fakeUseCases) Login(_ context.Context, identifier, _, _, requestIP, 
 	return app.TokenPair{}, nil
 }
 
-func (fake *fakeUseCases) CompleteMFA(context.Context, string, string, string, string, string) (app.TokenPair, error) {
-	return app.TokenPair{}, nil
-}
-
-func (fake *fakeUseCases) MFAStepUp(context.Context, string, string, string, string, string, string) (app.TokenPair, error) {
-	return app.TokenPair{}, nil
-}
-
 func (fake *fakeUseCases) Refresh(context.Context, string, string, string, string) (app.TokenPair, error) {
 	return app.TokenPair{}, nil
 }
@@ -70,16 +62,6 @@ func (fake *fakeUseCases) ChangePassword(context.Context, string, string, string
 func (fake *fakeUseCases) ResetPassword(context.Context, string, string, string, string) error {
 	return nil
 }
-
-func (fake *fakeUseCases) BeginTOTP(context.Context, string, string) (string, string, error) {
-	return "019b11a0-0000-7000-8000-000000000002", "ABCDEFGHIJKLMNOP", nil
-}
-
-func (fake *fakeUseCases) ActivateTOTP(context.Context, string, string, string) ([]string, error) {
-	return []string{"ABCDEFGH-IJKLMNO"}, nil
-}
-
-func (fake *fakeUseCases) DisableTOTP(context.Context, string, string, string) error { return nil }
 
 func (fake *fakeUseCases) ValidateAccessToken(context.Context, string, string) error { return nil }
 

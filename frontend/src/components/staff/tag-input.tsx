@@ -55,7 +55,7 @@ export function TagInput({ value, onChange, suggestions, id, disabled }: { value
       <div
         onClick={() => input.current?.focus()}
         className={cn(
-          "flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2 py-1.5 shadow-[var(--shadow-hairline)] transition-[border-color,box-shadow] hover:border-ink-subtle focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
+          "flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-canvas px-2 py-1 transition-[border-color,box-shadow] focus-within:border-ink-subtle focus-within:ring-2 focus-within:ring-ink/15",
           disabled && "pointer-events-none opacity-60",
         )}
       >
@@ -97,11 +97,11 @@ export function TagInput({ value, onChange, suggestions, id, disabled }: { value
           }}
           onKeyDown={onKeyDown}
           placeholder={value.length === 0 ? "Add a tag, like two-pointers" : full ? "" : "Add another"}
-          className="h-7 min-w-32 flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-ink-subtle"
+          className="!h-7 min-w-32 flex-1 !bg-transparent px-1 text-sm text-ink outline-none placeholder:text-ink-subtle focus:!ring-0"
         />
       </div>
       {open && matches.length > 0 && (
-        <ul id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-control border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
+        <ul id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-[8px] border border-line-strong bg-surface p-1 shadow-[var(--shadow-overlay)]">
           {matches.map((suggestion, index) => (
             <li
               key={suggestion.name}

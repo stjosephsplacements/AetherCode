@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { Artwork } from "./artwork";
 import { ERROR_ART } from "./error-art";
 
 /**
- * Shared body of the 404 and 500 pages, in the site's ASCII style: the code in
- * figlet type, the failed request as a terminal line, and plain next steps.
+ * Shared body of the 404 and 500 pages, in the site's style: a picture for a
+ * missing page (the code in figlet type otherwise), the failed request as a terminal line, and plain next steps.
  * The incident ID is Next's error digest, which matches the server log line,
  * so staff can find what went wrong.
  */
@@ -47,11 +48,15 @@ export function ErrorView({
   }
 
   return (
-    <main className="ascii grid min-h-dvh place-items-center bg-canvas px-6 py-16">
+    <main data-theme="dark" data-force-dark className="ascii grid min-h-dvh place-items-center bg-canvas px-6 py-16 text-ink">
       <div className="w-full max-w-xl animate-enter">
-        <pre aria-hidden className="text-[clamp(14px,3.6vw,22px)] leading-[1.1] text-brand">
-          {ERROR_ART[code] ?? code}
-        </pre>
+        {code === "404" ? (
+          <Artwork slot="notFound" priority className="aspect-[5/2] w-full" imageClassName="object-top" />
+        ) : (
+          <pre aria-hidden className="text-[clamp(14px,3.6vw,22px)] leading-[1.1] text-brand">
+            {ERROR_ART[code] ?? code}
+          </pre>
+        )}
 
         <h1 className="heading mt-8 text-[2.2rem] leading-[1.1] text-ink sm:text-[2.8rem]">
           {title} <span className="whitespace-nowrap font-mono text-[0.6em] text-ink-subtle">{face}</span>

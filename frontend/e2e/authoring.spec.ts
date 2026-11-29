@@ -1,8 +1,8 @@
-// Staff write a multiple-choice question through the three-step wizard and find it in the question list.
+// Staff write a multiple-choice question through the two-step wizard and find it in the question list.
 import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { setUp } from "./seed";
-import { adminEmail, adminPassword, adminTotpSecret, dismissOnboarding, freshTotp } from "./support";
+import { adminEmail, adminPassword, dismissOnboarding } from "./support";
 
 const run = randomBytes(3).toString("hex").toUpperCase();
 
@@ -13,8 +13,6 @@ test("staff create a multiple-choice question in the wizard", async ({ page }) =
   await page.getByLabel("Roll number or username").fill(adminEmail);
   await page.locator("#password").fill(adminPassword);
   await page.getByRole("button", { name: /sign in/i }).click();
-  await page.locator("#code").fill(await freshTotp(adminTotpSecret!));
-  await page.getByRole("button", { name: /verify and sign in/i }).click();
   await page.waitForURL("**/admin");
   await page.goto(`/admin/open?college=${seed.tenant}&next=${encodeURIComponent("/staff")}`);
   await dismissOnboarding(page);
@@ -36,13 +34,13 @@ test("staff create a multiple-choice question in the wizard", async ({ page }) =
   for (const [index, text] of ["4", "6", "7", "9"].entries()) await page.getByRole("textbox", { name: `Option ${index + 1}`, exact: true }).fill(text);
   await page.getByRole("textbox", { name: "Explanation for option 3" }).fill("7 has no divisors but 1 and itself.");
   await page.getByRole("checkbox", { name: "Option 3 is correct" }).check();
-  await page.getByRole("button", { name: "Continue" }).click();
 
-  // Step 3: review and save.
+  // Step 2 ends by saving the draft.
   await page.getByRole("button", { name: /^Save/ }).click();
   await page.waitForURL((url) => url.pathname.startsWith("/staff/questions") && url.pathname !== "/staff/questions/new", { timeout: 60_000 });
 
   await page.goto("/staff/questions");
-  await page.getByRole("searchbox").first().fill(title).catch(() => {});
+  await page.getByRole("group", { name: "Question lists" }).getByRole("button", { name: /drafts/i }).click();
+  await page.getByRole("searchbox").first().fill(title);
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 30_000 });
 });

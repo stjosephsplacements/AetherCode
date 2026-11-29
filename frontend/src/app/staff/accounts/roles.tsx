@@ -1,9 +1,9 @@
 "use client";
 
-import { X } from "@phosphor-icons/react/ssr";
+import { Plus, X } from "@phosphor-icons/react/ssr";
 import { useActionState, useState } from "react";
-import { Checkbox, FormMessage, Select, initialActionState } from "@/components/staff/form";
-import { Button } from "@/components/ui/button";
+import { ActionForm, Checkbox, Field, FormMessage, Select, initialActionState } from "@/components/staff/form";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 import { grantRole, revokeRole } from "./actions";
 
 export type RoleChip = { id: string; label: string };
@@ -17,10 +17,11 @@ const ROLE_LABELS = {
   placement_user: "Placement officer",
 } as const;
 
-/** A staff member's roles, each removable, and a form to give another (ADR-0043 audits both). */
+/** A staff member's roles, each removable, and a modal to give another (ADR-0043 audits both). */
 export function RoleEditor({
   collegeId,
   principalId,
+  name,
   roles,
   departments,
   batches,
@@ -28,87 +29,109 @@ export function RoleEditor({
 }: {
   collegeId: string;
   principalId: string;
+  name: string;
   roles: RoleChip[];
   departments: Option[];
   batches: BatchOption[];
   placements?: Option[];
 }) {
   const [revoked, revokeAction] = useActionState(revokeRole, initialActionState);
-  const [granted, grantAction] = useActionState(grantRole, initialActionState);
   const [role, setRole] = useState<keyof typeof ROLE_LABELS>("department_user");
   const [mentorDept, setMentorDept] = useState(departments[0]?.id ?? "");
   const [open, setOpen] = useState(false);
   const mentorBatches = batches.filter((batch) => batch.departmentId === mentorDept);
+  const id = `role-${principalId}`;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {roles.map((chip) => (
-          <form key={chip.id} action={revokeAction} className="inline-flex items-center gap-1 rounded-pill bg-hover py-0.5 pl-2.5 pr-1 text-xs text-ink">
-            {chip.label}
+          <form key={chip.id} action={revokeAction} className="inline-flex max-w-full items-center gap-1 rounded-pill border border-line-strong py-0.5 pl-2.5 pr-1 text-[12.5px] text-ink">
+            <span className="truncate" title={chip.label}>
+              {chip.label}
+            </span>
             <input type="hidden" name="role_assignment_id" value={chip.id} />
             <input type="hidden" name="college_id" value={collegeId} />
-            <button type="submit" aria-label={`Remove ${chip.label}`} className="grid size-5 place-items-center rounded-pill text-ink-muted hover:bg-surface hover:text-danger">
+            <button type="submit" aria-label={`Remove ${chip.label} from ${name}`} className="grid size-5 shrink-0 place-items-center rounded-pill text-ink-muted hover:bg-hover hover:text-danger">
               <X className="size-3" />
             </button>
           </form>
         ))}
-        <button type="button" onClick={() => setOpen((value) => !value)} className="rounded-pill px-2.5 py-0.5 text-xs text-brand hover:bg-brand-soft">
-          {open ? "Cancel" : "+ Add role"}
-        </button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger className="inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-[12.5px] font-medium text-brand transition-colors hover:bg-hover">
+            <Plus aria-hidden className="size-3" />
+            Add role
+          </DialogTrigger>
+          <DialogContent title={`Give ${name} a role`} description="A role decides what they can open and change.">
+            <div className="min-h-0 overflow-y-auto p-6 pt-4">
+              <ActionForm action={grantRole} submitLabel="Give role" onSuccess={() => setOpen(false)} {...modalForm}>
+                <input type="hidden" name="principal_id" value={principalId} />
+                <input type="hidden" name="college_id" value={collegeId} />
+                <Field label="Role" htmlFor={id}>
+                  <Select id={id} name="role" value={role} onValueChange={(value) => setRole(value as keyof typeof ROLE_LABELS)}>
+                    {Object.entries(ROLE_LABELS)
+                      // Placement scopes are visible only to platform administrators.
+                      .filter(([value]) => value !== "placement_user" || placements.length > 0)
+                      .map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                {role === "department_user" && (
+                  <Field label="Department" htmlFor={`${id}-department`}>
+                    <Select id={`${id}-department`} name="department_id">
+                      {departments.map((department) => (
+                        <option key={department.id} value={department.id}>
+                          {department.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                {role === "placement_user" && (
+                  <Field label="Placement department" htmlFor={`${id}-placement`}>
+                    <Select id={`${id}-placement`} name="placement_department_id">
+                      {placements.map((placement) => (
+                        <option key={placement.id} value={placement.id}>
+                          {placement.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                {role === "mentor" && (
+                  <>
+                    <Field label="Department" htmlFor={`${id}-mentor`}>
+                      <Select id={`${id}-mentor`} name="mentor_department_id" value={mentorDept} onValueChange={setMentorDept}>
+                        {departments.map((department) => (
+                          <option key={department.id} value={department.id}>
+                            {department.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <fieldset className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto text-sm">
+                      <legend className="mb-2 text-[13px] font-medium text-ink">Batches</legend>
+                      {mentorBatches.length === 0 ? (
+                        <p className="col-span-2 text-[13px] text-ink-muted">No active batches in this department.</p>
+                      ) : (
+                        mentorBatches.map((batch) => (
+                          <label key={batch.id} className="flex items-center gap-2">
+                            <Checkbox name="batch_id" value={batch.id} />
+                            {batch.name}
+                          </label>
+                        ))
+                      )}
+                    </fieldset>
+                  </>
+                )}
+              </ActionForm>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
       <FormMessage state={revoked} />
-      {open && (
-        <form action={grantAction} className="space-y-2 rounded-control border border-line bg-canvas/40 p-3">
-          <input type="hidden" name="principal_id" value={principalId} />
-          <input type="hidden" name="college_id" value={collegeId} />
-          <Select name="role" aria-label="Role" size="sm" className="w-full" value={role} onValueChange={(value) => setRole(value as keyof typeof ROLE_LABELS)}>
-            {Object.entries(ROLE_LABELS)
-              // Placement scopes are visible only to platform administrators.
-              .filter(([value]) => value !== "placement_user" || placements.length > 0)
-              .map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-          </Select>
-          {role === "department_user" && (
-            <Select name="department_id" aria-label="Department" size="sm" className="w-full">
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>{department.name}</option>
-              ))}
-            </Select>
-          )}
-          {role === "placement_user" && (
-            <Select name="placement_department_id" aria-label="Placement department" size="sm" className="w-full">
-              {placements.map((placement) => (
-                <option key={placement.id} value={placement.id}>{placement.name}</option>
-              ))}
-            </Select>
-          )}
-          {role === "mentor" && (
-            <div className="space-y-2">
-              <Select name="mentor_department_id" aria-label="Department" size="sm" className="w-full" value={mentorDept} onValueChange={setMentorDept}>
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>{department.name}</option>
-                ))}
-              </Select>
-              <fieldset className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto text-sm">
-                <legend className="mb-1 text-xs text-ink-muted">Batches in this department</legend>
-                {mentorBatches.length === 0 ? (
-                  <p className="col-span-2 text-xs text-ink-muted">No active batches in this department.</p>
-                ) : (
-                  mentorBatches.map((batch) => (
-                    <label key={batch.id} className="flex items-center gap-2">
-                      <Checkbox name="batch_id" value={batch.id} />
-                      {batch.name}
-                    </label>
-                  ))
-                )}
-              </fieldset>
-            </div>
-          )}
-          <FormMessage state={granted} />
-          <Button type="submit" size="sm">Give role</Button>
-        </form>
-      )}
     </div>
   );
 }

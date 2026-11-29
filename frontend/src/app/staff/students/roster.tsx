@@ -1,24 +1,22 @@
 "use client";
 
-import { CircleNotch, DownloadSimple, FunnelSimple, Key, MagnifyingGlass, SortAscending, SortDescending, UserMinus, X } from "@phosphor-icons/react/ssr";
+import { CircleNotch, DownloadSimple, FunnelSimple, Key, MagnifyingGlass, SortAscending, SortDescending, X } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
-import { type ReactNode, useEffect, useMemo, useState, useTransition } from "react";
-import { FigureCard } from "@/app/admin/_dashboard/charts";
-import { panel } from "@/app/admin/_dashboard/panel";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { card, plural } from "@/app/admin/_dashboard/blocks";
 import { CredentialsTable } from "@/components/staff/credentials";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { EditDialog } from "@/components/staff/edit-dialog";
 import { Checkbox, Select } from "@/components/staff/form";
 import { LocalPager } from "@/components/staff/pager";
-import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogCancel } from "@/components/ui/dialog";
 import { paginate } from "@/lib/paginate";
-import { cn } from "@/lib/utils";
+import { TIME_ZONE, cn } from "@/lib/utils";
 import { type CredentialsState, bulkResetPasswords, bulkSetStatus, deleteStudent, updateAccount, updateStudent } from "./actions";
-import { formatPhone, initials, relativeTime } from "./format";
+import { formatPhone, relativeTime } from "./format";
 import { StudentActions } from "./panels";
 
 export type StudentRow = {
@@ -68,11 +66,9 @@ function joinedBucket(iso: string, now: number): string {
   return age < DAY ? "Today" : age < 7 * DAY ? "Past week" : age < 30 * DAY ? "Past month" : "Older";
 }
 const PASSWORD_LABEL: Record<string, string> = { temporary: "Not changed yet", set: "Changed" };
-const when = (iso: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
-
-const DEPARTMENT_TONES = ["brand", "success", "warning", "neutral"] as const;
-/** The same department always gets the same quiet colour, so a column of them reads at a glance. */
-const departmentTone = (name: string) => DEPARTMENT_TONES[[...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % DEPARTMENT_TONES.length]!;
+// A fixed locale and zone: the server and the browser must write the same date.
+const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: TIME_ZONE });
+const when = (iso: string) => (iso ? day.format(new Date(iso)) : "");
 
 const emptyFilters = (): Record<Facet, Set<string>> => ({ college: new Set(), department: new Set(), batch: new Set(), mentor: new Set(), placement: new Set(), status: new Set(), password: new Set(), joined: new Set(), signedIn: new Set() });
 const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
@@ -92,7 +88,7 @@ function facetValue(row: StudentRow, facet: Facet, now: number): string {
 }
 
 /** Every student in scope: search, filter on five facets, sort, export, select and act in bulk. */
-export function Roster({ rows, several, actions }: { rows: StudentRow[]; several: boolean; actions: ReactNode }) {
+export function Roster({ rows, several, renderedAt }: { rows: StudentRow[]; several: boolean; /** When the server drew the page, so "an hour ago" reads the same on both sides. */ renderedAt: number }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -106,7 +102,7 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const [issued, setIssued] = useState<CredentialsState["accounts"]>();
 
-  const [now] = useState(() => Date.now());
+  const [now] = useState(renderedAt);
   const options = useMemo(
     () =>
       Object.fromEntries(
@@ -198,53 +194,58 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
   const hiddenSelected = chosen.filter((row) => !shown.includes(row)).length;
 
   const table = (list: StudentRow[]) => (
-    <div className="max-h-[72dvh] overflow-auto rounded-control border border-line bg-hover/20">
-      <table className="w-full min-w-[900px] text-left text-sm">
-        <thead className="sticky top-0 z-10 bg-sidebar shadow-[0_1px_0_var(--line)]">
+    <div className="max-h-[70dvh] overflow-auto border-t border-line">
+      <table className="w-full min-w-[940px] text-left text-[13.5px]">
+        <thead className="sticky top-0 z-10 bg-surface shadow-[0_1px_0_var(--line)]">
           <tr>
-            <th scope="col" className="w-10 px-4 py-2.5"><span className="sr-only">Select</span></th>
-            {["Student", "Department", "Phone", "Account", "Last sign-in"].map((label) => (
-              <th key={label} scope="col" className="px-4 py-2.5 font-mono text-[11px] font-normal uppercase tracking-[0.08em] text-ink-subtle">{label}</th>
+            <th scope="col" className="w-10 py-2.5 pl-6 pr-3">
+              <Checkbox
+                aria-label={`Select the ${pageIds.length} on this page`}
+                checked={allOnPage}
+                onCheckedChange={() => setSelected((current) => { const next = new Set(current); for (const id of pageIds) { if (allOnPage) next.delete(id); else next.add(id); } return next; })}
+              />
+            </th>
+            {["Student", "Department and batch", "Phone", "Account", "Last sign-in"].map((label) => (
+              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2.5 text-[12px] font-medium text-ink-subtle">{label}</th>
             ))}
-            <th scope="col" className="px-4 py-2.5"><span className="sr-only">Actions</span></th>
+            <th scope="col" className="py-2.5 pl-3 pr-6"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody className="[&_tr]:transition-colors [&_tr:hover]:bg-hover [&_tr+tr]:border-t [&_tr+tr]:border-line">
+        <tbody className="divide-y divide-line">
           {list.map((student) => (
-            <tr key={student.id} className={cn(selected.has(student.id) && "bg-brand-soft/40")}>
-              <td className="w-10 px-4 py-2.5">
+            <tr key={student.id} className={cn("transition-colors", selected.has(student.id) ? "bg-neon/10" : "hover:bg-hover")}>
+              <td className="w-10 py-3 pl-6 pr-3">
                 <Checkbox aria-label={`Select ${student.roll}`} checked={selected.has(student.id)} onCheckedChange={() => toggleRow(student.id)} />
               </td>
-              <td className="px-4 py-2.5">
-                <div className="flex items-center gap-3">
-                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-control bg-brand-soft font-mono text-[12px] font-semibold text-brand-soft-ink">{initials(student.name, student.roll)}</span>
-                  <span className="min-w-0">
-                    <Link href={`/staff/students/${student.id}?college=${student.tenantId}`} className="block truncate font-medium text-ink hover:text-brand hover:underline">
-                      {student.name || <span className="text-ink-subtle">Unnamed</span>}
-                    </Link>
-                    <span className="block font-mono text-[12px] text-ink-muted">{student.roll}</span>
-                    {student.email && <span className="block max-w-56 truncate text-[12px] text-ink-subtle">{student.email}</span>}
+              <td className="px-3 py-3">
+                <Link href={`/staff/students/${student.id}?college=${student.tenantId}`} className="block max-w-64 truncate font-medium text-ink hover:text-brand hover:underline">
+                  {student.name || <span className="text-ink-subtle">Unnamed</span>}
+                </Link>
+                <span className="block font-mono text-[12px] text-ink-subtle">{student.roll}</span>
+                {student.email && <span className="block max-w-64 truncate text-[12px] text-ink-subtle">{student.email}</span>}
+              </td>
+              <td className="px-3 py-3">
+                <span className="block max-w-72 truncate text-ink" title={student.department}>{student.department || <span className="text-ink-subtle">No department</span>}</span>
+                <span className="block max-w-72 truncate text-[12px] text-ink-muted">{student.batch}</span>
+                {student.placementId && <span className="block max-w-72 truncate text-[12px] text-ink-subtle">Placement: {student.placement}</span>}
+              </td>
+              <td className="whitespace-nowrap px-3 py-3 tabular-nums text-ink-muted">{student.phone ? formatPhone(student.phone) : <span className="text-ink-subtle">–</span>}</td>
+              <td className="px-3 py-3">
+                <span className={cn("flex items-center gap-1.5 whitespace-nowrap text-[12.5px]", student.status === "active" ? "text-ink" : "text-danger")}>
+                  <span aria-hidden className={cn("size-1.5 rounded-full", student.status === "active" ? "bg-success" : "bg-danger")} />
+                  {student.status === "active" ? "Active" : "Disabled"}
+                </span>
+                {student.passwordState && (
+                  <span className={cn("mt-0.5 block whitespace-nowrap text-[12px]", student.passwordState === "temporary" ? "text-warning" : "text-ink-subtle")}>
+                    {student.passwordState === "temporary" ? "Temporary password" : "Password set"}
                   </span>
-                </div>
+                )}
               </td>
-              <td className="px-4 py-2.5">
-                {student.department ? <Badge tone={departmentTone(student.department)}>{student.department}</Badge> : <span className="text-ink-subtle">None</span>}
-                <span className="mt-1 block font-mono text-[11px] text-ink-subtle">{student.batch}</span>
-                {student.placementId && <span className="block text-[11.5px] text-ink-subtle">Placement: {student.placement}</span>}
+              <td className="whitespace-nowrap px-3 py-3 text-[12.5px] text-ink-muted" title={student.lastSignIn ? when(student.lastSignIn) : undefined}>
+                {student.lastSignIn ? relativeTime(student.lastSignIn, now) : student.joinedAt ? "Never" : <span className="text-ink-subtle">–</span>}
               </td>
-              <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[12.5px] text-ink-muted">{student.phone ? formatPhone(student.phone) : <span className="text-ink-subtle">-</span>}</td>
-              <td className="px-4 py-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={student.status === "active" ? "success" : "neutral"}>{student.status === "active" ? "Active" : "Disabled"}</Badge>
-                  {student.passwordState && <Badge tone={student.passwordState === "temporary" ? "warning" : "neutral"}>{student.passwordState === "temporary" ? "Temp password" : "Password set"}</Badge>}
-                </div>
-              </td>
-              <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-ink-muted" title={student.lastSignIn ? when(student.lastSignIn) : undefined}>
-                {student.lastSignIn ? relativeTime(student.lastSignIn, now) : student.joinedAt ? "Never" : <span className="text-ink-subtle">-</span>}
-              </td>
-              <td className="px-4 py-2.5">
+              <td className="py-3 pl-3 pr-6">
                 <div className="flex items-center justify-end gap-1">
-                  <StudentActions principalId={student.principalId} username={student.username} collegeId={student.tenantId} status={student.status} />
                   <EditDialog
                     title="Edit student"
                     description="The roll number must be unique in this college. Name, email and phone belong to the account."
@@ -269,6 +270,7 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
                     confirmText={student.roll}
                     onConfirm={(reason) => deleteStudent(student.tenantId, student.id, reason)}
                   />
+                  <StudentActions principalId={student.principalId} username={student.username} collegeId={student.tenantId} status={student.status} />
                 </div>
               </td>
             </tr>
@@ -278,55 +280,33 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
     </div>
   );
 
+  const figures = [
+    { label: "Enrolled", value: shown.length, note: shown.length !== rows.length ? `of ${rows.length} in all` : "In this view" },
+    { label: "Active", value: active, note: notSignedIn > 0 ? `${notSignedIn} not signed in yet` : "Can sign in" },
+    { label: "Disabled", value: disabled, note: disabled > 0 ? "Cannot sign in" : "None blocked", alert: disabled > 0 },
+    { label: "With a placement track", value: placed, note: shown.length > placed ? `${shown.length - placed} without one` : "All of them" },
+  ];
+
   return (
-    <div className="grid auto-rows-[minmax(120px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-      <FigureCard
-        label="Enrolled"
-        value={String(shown.length)}
-        note={shown.length !== rows.length ? `of ${rows.length} total` : "matching filters"}
-        className="md:col-span-3 xl:col-span-3"
-      />
-      <FigureCard
-        label="Active"
-        value={String(active)}
-        note={notSignedIn > 0 ? `${notSignedIn} not signed in yet` : "can sign in"}
-        tone="good"
-        className="md:col-span-3 xl:col-span-3"
-      />
-      <FigureCard
-        label="Disabled"
-        value={String(disabled)}
-        note={disabled > 0 ? "cannot sign in" : "none blocked"}
-        tone={disabled ? "warn" : "good"}
-        className="md:col-span-3 xl:col-span-3"
-      />
-      <FigureCard
-        label="Placed"
-        value={String(placed)}
-        note={shown.length > placed ? `${shown.length - placed} without track` : "all have a track"}
-        className="md:col-span-3 xl:col-span-3"
-      />
-
-      <section className={cn(panel, "md:col-span-6 xl:col-span-12")}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Roster</h2>
-            <p className="mt-1 text-[12.5px] text-ink-muted">Filter by batch, department or placement. Search by roll, name, email or phone.</p>
+    <>
+      <dl className={cn(card, "flex flex-wrap gap-px overflow-hidden bg-line")}>
+        {figures.map((figure) => (
+          <div key={figure.label} className="flex flex-1 basis-40 flex-col bg-surface px-6 py-4">
+            <dd className="order-1 text-[2.1rem] font-medium leading-none tracking-[-0.03em] tabular-nums text-neon-text">{figure.value}</dd>
+            <dt className="order-2 mt-1.5 text-[12.5px] text-ink-muted">{figure.label}</dt>
+            <dd className={cn("order-3 mt-0.5 text-[12px]", figure.alert ? "text-danger" : "text-ink-subtle")}>{figure.note}</dd>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={exportCsv} disabled={shown.length === 0}>
-              <DownloadSimple />
-              Export
-            </Button>
-            {actions}
-          </div>
-        </div>
+        ))}
+      </dl>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {quick("batch", "Batch", "All batches")}
-          {quick("department", "Department", "All departments")}
-          {quick("placement", "Placement department", "All placements")}
-          <div className="relative min-w-52 flex-1 sm:max-w-xs">
+      <div aria-live="polite" className="empty:hidden">
+        {notice && <p role={notice.error ? "alert" : "status"} className={cn("rounded-[8px] px-4 py-2.5 text-[13.5px]", notice.error ? "bg-danger-soft text-danger" : "bg-success-soft text-success")}>{notice.text}</p>}
+      </div>
+      {issued && issued.length > 0 && <CredentialsTable filename="student-passwords.csv" rows={issued.map((account) => ({ username: account.username ?? "", name: account.display_name, password: account.password }))} />}
+
+      <section aria-label="Students" className={cn(card, "overflow-hidden")}>
+        <div className="flex flex-wrap items-center gap-3 px-6 py-3">
+          <div className="relative min-w-[16rem] flex-1">
             <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
             <input
               type="search"
@@ -334,24 +314,27 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search roll number, name, email or phone"
               aria-label="Search students"
-              className="h-9 w-full rounded-control border border-line bg-surface pl-9 pr-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15"
+              className="h-9 w-full rounded-[8px] border border-line bg-canvas pl-9 pr-3 text-sm text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-ink-subtle focus:ring-2 focus:ring-ink/15"
             />
           </div>
+          {quick("batch", "Batch", "All batches")}
+          {quick("department", "Department", "All departments")}
+          {quick("placement", "Placement department", "All placements")}
 
           <Popover.Root>
             <Popover.Trigger asChild>
               <Button variant="secondary" size="sm">
                 <FunnelSimple />
                 More filters
-                {filterCount > 0 && <span className="rounded-pill bg-brand-soft px-1.5 font-mono text-[11px] text-brand">{filterCount}</span>}
+                {filterCount > 0 && <span className="rounded-pill bg-neon/10 px-1.5 text-[11.5px] tabular-nums text-neon-text">{filterCount}</span>}
               </Button>
             </Popover.Trigger>
             <Popover.Portal>
-              <Popover.Content align="start" sideOffset={6} className="z-50 max-h-[min(70dvh,480px)] w-80 animate-fade overflow-y-auto rounded-surface border border-line-strong bg-surface p-4 shadow-[var(--shadow-overlay)]">
+              <Popover.Content align="end" sideOffset={6} className="z-50 max-h-[min(70dvh,480px)] w-80 animate-fade overflow-y-auto rounded-[12px] border border-line-strong bg-surface p-4 shadow-[var(--shadow-overlay)]">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Filters</span>
+                  <span className="text-[14px] font-semibold text-ink">Filters</span>
                   {filterCount > 0 && (
-                    <button type="button" onClick={clearFilters} className="text-[12px] text-brand hover:underline">
+                    <button type="button" onClick={clearFilters} className="text-[12.5px] font-medium text-brand hover:underline">
                       Clear all
                     </button>
                   )}
@@ -361,7 +344,7 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
                     <legend className="mb-1.5 text-[12px] font-medium text-ink-muted">{label}</legend>
                     <div className="space-y-0.5">
                       {options[key].map((option) => (
-                        <label key={option} className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-[13px] text-ink hover:bg-hover">
+                        <label key={option} className="flex cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 text-[13px] text-ink hover:bg-hover">
                           <Checkbox checked={picked[key].has(option)} onCheckedChange={() => toggle(key, option)} />
                           <span className="min-w-0 truncate">{option}</span>
                         </label>
@@ -382,72 +365,60 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
               {descending ? <SortDescending /> : <SortAscending />}
             </Button>
           </div>
+          <Button variant="secondary" size="sm" onClick={exportCsv} disabled={shown.length === 0}>
+            <DownloadSimple />
+            Export
+          </Button>
         </div>
-      </section>
 
-      <div aria-live="polite" className="empty:hidden md:col-span-6 xl:col-span-12">
-        {notice && <p role={notice.error ? "alert" : "status"} className={cn("rounded-control px-3 py-2 text-sm", notice.error ? "bg-danger-soft text-danger" : "bg-success-soft text-success")}>{notice.text}</p>}
-      </div>
-      {issued && issued.length > 0 && (
-        <div className="md:col-span-6 xl:col-span-12">
-          <CredentialsTable filename="student-passwords.csv" rows={issued.map((account) => ({ username: account.username ?? "", name: account.display_name, password: account.password }))} />
-        </div>
-      )}
-
-      <section aria-label="Students" className={cn(panel, "md:col-span-6 xl:col-span-12")}>
         {shown.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <span aria-hidden className="grid size-11 place-items-center rounded-control bg-hover text-ink-subtle"><UserMinus className="size-5" /></span>
+          <div className="flex flex-col items-center gap-3 border-t border-line px-6 py-12 text-center">
+            <h2 className="font-[family-name:var(--font-display-serif)] text-[2rem] leading-tight text-ink">{rows.length === 0 ? "No students yet." : "No student matches."}</h2>
             {rows.length === 0 ? (
-              <>
-                <p className="text-[15px] font-medium text-ink">No students yet</p>
-                <p className="max-w-sm text-sm text-ink-muted">Import a spreadsheet of roll numbers and names, or enrol one student. Each gets a username and a one-time password.</p>
-                <div className="flex flex-wrap justify-center gap-2">{actions}</div>
-              </>
+              <p className="max-w-md text-[14px] text-ink-muted">Import a spreadsheet of roll numbers and names, or enrol one student. Each gets a username and a one-time password.</p>
             ) : (
               <>
-                <p className="text-[15px] font-medium text-ink">No student matches</p>
-                <p className="max-w-sm text-sm text-ink-muted">Try another batch, or clear the filters and search.</p>
+                <p className="max-w-md text-[14px] text-ink-muted">Try another batch, or clear the filters and search.</p>
                 <Button variant="secondary" size="sm" onClick={() => { clearFilters(); setQuery(""); setDebounced(""); }}>Clear filters</Button>
               </>
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-ink-muted">
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={allOnPage} onCheckedChange={() => setSelected((current) => { const next = new Set(current); for (const id of pageIds) { if (allOnPage) next.delete(id); else next.add(id); } return next; })} />
-                Select the {pageIds.length} on this page
-              </label>
-              {shown.length > pageIds.length && (
-                <button type="button" onClick={() => setSelected(new Set(shown.map((row) => row.id)))} className="text-brand hover:underline">
+          <>
+            {shown.length > pageIds.length && (
+              <div className="border-t border-line px-6 py-2.5 text-[12.5px]">
+                <button type="button" onClick={() => setSelected(new Set(shown.map((row) => row.id)))} className="font-medium text-brand hover:underline">
                   Select all {shown.length}{onlyBatch ? ` in ${onlyBatch}` : " matching the filters"}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             {several && colleges.length > 0
               ? colleges.map((college) => {
                   const group = paged.rows.filter((row) => row.college === college);
                   return (
                     <section key={college} aria-label={college}>
-                      <h3 className="mb-2 flex items-baseline gap-2 text-[14px] font-semibold text-ink">
+                      <h3 className="flex items-baseline gap-2 border-t border-line px-6 py-2.5 text-[14px] font-semibold text-ink">
                         {college}
-                        <span className="font-mono text-[11px] font-normal text-ink-subtle">{shown.filter((row) => row.college === college).length} students</span>
+                        <span className="text-[12px] font-normal text-ink-subtle">{plural(shown.filter((row) => row.college === college).length, "student")}</span>
                       </h3>
                       {table(group)}
                     </section>
                   );
                 })
               : table(paged.rows)}
-            <LocalPager meta={paged} onPage={setPage} noun="students" />
-          </div>
+            {paged.pages > 1 && (
+              <div className="border-t border-line px-6 py-3.5 [&>nav]:mt-0">
+                <LocalPager meta={paged} onPage={setPage} noun="students" />
+              </div>
+            )}
+          </>
         )}
       </section>
 
       {selected.size > 0 && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
-          <div role="region" aria-label="Selected students" className="liquid-glass pointer-events-auto flex max-w-full animate-enter flex-wrap items-center gap-2 rounded-surface px-4 py-2.5 shadow-[var(--shadow-overlay)]">
-            <span className="mr-2 font-mono text-[13px] tabular-nums text-ink">
+          <div role="region" aria-label="Selected students" className="pointer-events-auto flex max-w-full animate-enter flex-wrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface px-4 py-2.5 shadow-[var(--shadow-overlay)]">
+            <span className="mr-2 text-[13px] tabular-nums text-ink">
               {selected.size} selected
               {hiddenSelected > 0 && <span className="ml-1 text-ink-muted">({hiddenSelected} outside the filters)</span>}
             </span>
@@ -466,35 +437,23 @@ export function Roster({ rows, several, actions }: { rows: StudentRow[]; several
 
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
         <DialogContent
-          eyebrow="Bulk action"
           title={`Reset ${chosen.length} password${chosen.length === 1 ? "" : "s"}?`}
-          description="Each student gets a new one-time password. Their current passwords stop working and they are signed out."
-          icon={<Key className="size-5" />}
-          className="w-[min(92vw,460px)]"
+          description="Each student gets a new one-time password, shown once. Their current passwords stop working and they are signed out."
         >
-          <div className="px-6 py-5 text-[13.5px] text-ink-muted">
-            {chosen.length} account{chosen.length === 1 ? "" : "s"} selected. New passwords are shown once after reset.
-          </div>
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-sidebar/60 px-6 py-3">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost" size="sm">
-                Cancel
-              </Button>
-            </DialogClose>
+          <DialogFooter className="mt-4">
+            <DialogCancel />
             <Button
               type="button"
-              size="sm"
               onClick={() => {
                 setConfirmReset(false);
                 run(() => bulkResetPasswords(targets()));
               }}
             >
-              <Key />
               Reset passwords
             </Button>
-          </footer>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

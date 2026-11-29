@@ -17,14 +17,14 @@ export default async function HelpPage() {
       <div className="grid gap-3 xl:grid-cols-12">
         <section className={cn(panel, "xl:col-span-7")}>
           <div className="mb-4">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Walkthroughs</h2>
+            <h2 className="text-[12.5px] text-ink-muted">Walkthroughs</h2>
             <p className="mt-1 text-[12.5px] text-ink-muted">Pick a flow. Each step shows the page to use and what to fill in.</p>
           </div>
           <FlowPlayer />
         </section>
         <section className={cn(panel, "xl:col-span-5")}>
           <div className="mb-4">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-subtle">Common questions</h2>
+            <h2 className="text-[12.5px] text-ink-muted">Common questions</h2>
             <p className="mt-1 text-[12.5px] text-ink-muted">Short answers for the things staff ask most.</p>
           </div>
           <FaqList />

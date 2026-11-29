@@ -32,7 +32,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   return (
     <div className="animate-enter">
       <PageHeader title={"My tasks"} description={"Your own to-do list: mock tests, applications, revision. Only you can see it."} />
-      <Panel className="mt-6 p-5">
+      <Panel className="!rounded-panel p-6 !shadow-none">
         <ActionForm action={addTask} submitLabel="Add task">
           <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
             <Field label="Task" htmlFor="task-title">
@@ -44,15 +44,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </div>
         </ActionForm>
       </Panel>
-      <div className="mt-6">
+      <div className="mt-3">
         {tasks.length === 0 ? (
           <EmptyState>Nothing to do. Add something above.</EmptyState>
         ) : (
-          <ul className="overflow-hidden rounded-[var(--radius-surface)] border border-line bg-surface">
+          <ul className="overflow-hidden rounded-panel border border-line bg-surface">
             {paged.rows.map((task, index) => {
               const late = isOverdue(task.due_at, task.done);
               return (
-                <li key={task.id} className={cn("flex items-center gap-3 px-4 py-3", index > 0 && "border-t border-line")}>
+                <li key={task.id} className={cn("flex items-center gap-3 px-6 py-3", index > 0 && "border-t border-line")}>
                   <form action={toggleTask}>
                     <input type="hidden" name="id" value={task.id} />
                     <input type="hidden" name="done" value={String(!task.done)} />

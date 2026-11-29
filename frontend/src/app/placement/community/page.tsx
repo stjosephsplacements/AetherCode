@@ -60,7 +60,7 @@ export default async function PlacementCommunityPage() {
                   title={`Delete ${post.title}?`}
                   description="Students will no longer see this post."
                   askReason={false}
-                  onConfirm={async () => removePlacementPost(post.collegeId, post.id)}
+                  onConfirm={removePlacementPost.bind(null, post.collegeId, post.id)}
                 />
               </td>
             </tr>

@@ -318,6 +318,7 @@ paths:
   /v1/branding:
     get:
       summary: Public branding for sign-in and anonymous pages
+      security: []
       parameters:
       - name: tenant_id
         in: query
@@ -330,6 +331,7 @@ paths:
   /v1/branding/logos/{logo_id}:
     get:
       summary: Public logo proxy
+      security: []
       parameters:
       - name: logo_id
         in: path

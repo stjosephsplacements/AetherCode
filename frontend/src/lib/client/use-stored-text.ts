@@ -23,7 +23,7 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string) {
+function writeStoredText(key: string, value: string) {
   memory.set(key, value);
   try {
     if (functionalConsent()) window.localStorage.setItem(key, value);
@@ -44,5 +44,22 @@ export function useStoredText(key: string, fallback: string): [string, (value: s
     () => read(key) ?? fallback,
     () => fallback,
   );
-  return [value, useCallback((next: string) => write(key, next), [key])];
+  return [value, useCallback((next: string) => writeStoredText(key, next), [key])];
+}
+
+function subscribeAll(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Several stored texts at once, null where nothing was written. */
+export function useStoredTexts(keys: string[]): (string | null)[] {
+  const snapshot = useSyncExternalStore(
+    subscribeAll,
+    () => JSON.stringify(keys.map(read)),
+    () => JSON.stringify(keys.map(() => null)),
+  );
+  return JSON.parse(snapshot) as (string | null)[];
 }

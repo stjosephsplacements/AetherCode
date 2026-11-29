@@ -1,12 +1,15 @@
 package httpadapter
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strings"
 
 	"github.com/stjosephsplacements/AetherCode/libs/pkg/database"
+	apperrors "github.com/stjosephsplacements/AetherCode/libs/pkg/errors"
 	"github.com/stjosephsplacements/AetherCode/libs/pkg/httpx"
 	"github.com/stjosephsplacements/AetherCode/services/tenant/internal/app"
 	"github.com/stjosephsplacements/AetherCode/services/tenant/internal/domain/branding"
@@ -51,6 +54,8 @@ func (handler *Handler) getPublicBrandingLogo(writer http.ResponseWriter, reques
 	}
 	writer.Header().Set("Content-Type", contentType)
 	writer.Header().Set("X-Content-Type-Options", "nosniff")
+	// A logo's bytes never change under its ID: a new upload gets a new one.
+	writer.Header().Set("Cache-Control", "public, max-age=86400")
 	if contentType == "image/svg+xml" {
 		writer.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	}
@@ -168,23 +173,9 @@ func (handler *Handler) uploadBrandingLogo(writer http.ResponseWriter, request *
 		httpx.WriteError(writer, err)
 		return
 	}
-	if err := request.ParseMultipartForm(branding.MaxLogoBytes + (1 << 10)); err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	file, header, err := request.FormFile("logo")
+	data, header, err := readLogoUpload(writer, request)
 	if err != nil {
 		httpx.WriteError(writer, err)
-		return
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, branding.MaxLogoBytes+1))
-	if err != nil {
-		httpx.WriteError(writer, err)
-		return
-	}
-	if len(data) > branding.MaxLogoBytes {
-		httpx.WriteError(writer, fmt.Errorf("logo must be at most 1 MB"))
 		return
 	}
 	logoID, err := database.NewUUIDv7()
@@ -286,12 +277,40 @@ func (handler *Handler) deleteBrandingLogo(writer http.ResponseWriter, request *
 	httpx.WriteJSON(writer, http.StatusOK, view)
 }
 
+// readLogoUpload reads the "logo" part of a multipart upload, refusing bodies
+// that cannot hold a logo within the size limit.
+func readLogoUpload(writer http.ResponseWriter, request *http.Request) ([]byte, *multipart.FileHeader, error) {
+	const formOverhead = 8 << 10
+	tooLarge := apperrors.New(apperrors.CodeInvalidArgument, "logo must be at most 1 MB")
+	request.Body = http.MaxBytesReader(writer, request.Body, branding.MaxLogoBytes+formOverhead)
+	if err := request.ParseMultipartForm(branding.MaxLogoBytes + formOverhead); err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			return nil, nil, tooLarge
+		}
+		return nil, nil, apperrors.New(apperrors.CodeInvalidArgument, "send the logo as multipart form data")
+	}
+	file, header, err := request.FormFile("logo")
+	if err != nil {
+		return nil, nil, apperrors.New(apperrors.CodeInvalidArgument, "the logo file is missing")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, branding.MaxLogoBytes+1))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read logo upload: %w", err)
+	}
+	if len(data) > branding.MaxLogoBytes {
+		return nil, nil, tooLarge
+	}
+	return data, header, nil
+}
+
 func optionalTenantQuery(request *http.Request) (*string, error) {
 	raw := strings.TrimSpace(request.URL.Query().Get("tenant_id"))
 	if raw == "" {
 		return nil, nil
 	}
-	if _, err := httpx.ParseUUIDValue("tenant_id", raw); err != nil {
+	if _, err := httpx.ParseUUIDValue(raw, "tenant_id"); err != nil {
 		return nil, err
 	}
 	return &raw, nil

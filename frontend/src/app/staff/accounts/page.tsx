@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { card } from "@/app/admin/_dashboard/blocks";
 import { LoadError, PageHeader } from "@/components/staff/page-header";
 import { STAFF_ROLES } from "@/lib/rbac";
 import { inColleges } from "@/lib/server/colleges";
@@ -7,6 +8,7 @@ import { listBatches, listDepartments, listPlacement } from "@/lib/server/direct
 import { describeAccounts, listRoleAssignments } from "@/lib/server/people";
 import { placementDepartmentOptions } from "@/lib/server/placement-org";
 import { collegesFor, requireStaff } from "@/lib/server/staff";
+import { cn } from "@/lib/utils";
 import { CreateStaffDialog } from "./create-staff-form";
 import { ImportStaffDialog } from "./import-staff-dialog";
 import type { RoleChip } from "./roles";
@@ -115,21 +117,22 @@ export default async function StaffAccountsPage({
   staffRows.sort((a, b) => a.displayName.localeCompare(b.displayName));
 
   return (
-    <div className="animate-enter">
-      <PageHeader
-        title="Staff accounts"
-        description="Create and manage staff accounts. Give them roles to control what they can do."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ImportStaffDialog departments={departments} />
-            <CreateStaffDialog departments={departments} />
-          </div>
-        }
-      />
+    // Edge to edge, like the admin pages; each card is as tall as what it holds.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Staff accounts</h1>
+          <p className="text-[13px] text-ink-muted">Who works in this college, and the roles that control what they can do.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportStaffDialog departments={departments} />
+          <CreateStaffDialog departments={departments} />
+        </div>
+      </header>
 
       {unreachable.length > 0 && (
-        <p role="alert" className="mb-4 text-sm text-warning">
-          Could not load: {unreachable.join(", ")}.
+        <p role="alert" className={cn(card, "px-6 py-3.5 text-[13.5px] text-warning")}>
+          Staff accounts could not be loaded. Reload the page.
         </p>
       )}
 

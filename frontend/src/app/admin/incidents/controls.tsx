@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { ActionForm, Field, TextArea, TextInput } from "@/components/staff/form";
 import type { ActionState } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 import { announceExam, extendExam } from "./actions";
 
 function ControlDialog({ icon, label, title, description, submitLabel, action, tenantId, versionId, children }: { icon: ReactNode; label: string; title: string; description: string; submitLabel: string; action: (previous: ActionState, form: FormData) => Promise<ActionState>; tenantId: string; versionId: string; children: ReactNode }) {
@@ -18,9 +18,9 @@ function ControlDialog({ icon, label, title, description, submitLabel, action, t
           {label}
         </Button>
       </DialogTrigger>
-      <DialogContent title={title} description={description} className="w-[min(92vw,520px)]">
-        <div className="min-h-0 overflow-y-auto p-6">
-          <ActionForm action={action} submitLabel={submitLabel} onSuccess={() => setOpen(false)}>
+      <DialogContent title={title} description={description}>
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={action} submitLabel={submitLabel} onSuccess={() => setOpen(false)} {...modalForm}>
             <input type="hidden" name="tenant_id" value={tenantId} />
             <input type="hidden" name="exam_version_id" value={versionId} />
             {children}

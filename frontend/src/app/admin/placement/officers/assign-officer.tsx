@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ConfirmDelete } from "@/components/staff/confirm-delete";
 import { ActionForm, type ActionState, Field, Select } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 import { removePlacementOfficer } from "../actions";
 
 export function AssignOfficer({
@@ -26,10 +26,10 @@ export function AssignOfficer({
           Assign officer
         </Button>
       </DialogTrigger>
-      <DialogContent title="Assign placement officer" description="Choose an existing staff member and the placement department they will manage." className="w-[min(92vw,480px)]">
-        <div className="min-h-0 overflow-y-auto p-6">
-          <ActionForm action={action} submitLabel="Assign" onSuccess={() => setOpen(false)}>
-            <Field label="Staff member" htmlFor="officer-person">
+      <DialogContent title="Assign placement officer" description="Choose an existing staff member and the placement department they will manage.">
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={action} submitLabel="Assign" onSuccess={() => setOpen(false)} {...modalForm}>
+            <Field label="Staff member" htmlFor="officer-person" hint={`${candidates.length} not yet assigned.`}>
               <Select id="officer-person" name="principal_id" required>
                 {candidates.map((person) => (
                   <option key={person.id} value={person.id}>
@@ -38,7 +38,7 @@ export function AssignOfficer({
                 ))}
               </Select>
             </Field>
-            <Field label="Placement department" htmlFor="officer-department">
+            <Field label="Placement department" htmlFor="officer-department" hint="They will see this track's students only.">
               <Select id="officer-department" name="placement_department_id" required>
                 {departments.map((dep) => (
                   <option key={dep.id} value={dep.id}>

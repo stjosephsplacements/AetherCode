@@ -2,7 +2,7 @@ import { ROLE_NAMES } from "@/lib/rbac";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { JudgeMetrics } from "@/components/staff/judge-metrics";
-import { EmptyState, PageHeader } from "@/components/staff/page-header";
+import { card } from "@/app/admin/_dashboard/blocks";
 import { Button } from "@/components/ui/button";
 import type { ExamMonitor, ExamResult, GradingQueue, Page, QuestionDetail, QueueStats } from "@/lib/api-types";
 import { asAuditEntries } from "@/lib/audit-entries";
@@ -15,10 +15,11 @@ import { describeAccounts } from "@/lib/server/people";
 import { collegesFor, requireStaff } from "@/lib/server/staff";
 import { serviceHealth } from "@/lib/server/status";
 import { PASS_SHARE } from "@/lib/results";
-import { TIME_ZONE, formatDateTime } from "@/lib/utils";
-import { ActivityTile, DAY, DAYS, FigureTile, type Floor, LiveTile, type Outcome, ResultsTile, type Scheduled, TimelineTile, UpcomingTile, WeekDetail } from "./_dashboard/blocks";
+import { TIME_ZONE, cn, formatDateTime } from "@/lib/utils";
+import { ActivityTile, DAY, DAYS, type Floor, LiveTile, type Outcome, ResultsTile, type Scheduled, TimelineTile, UpcomingTile, WeekDetail } from "./_dashboard/blocks";
+import { Figure } from "./_dashboard/figure";
 import { Clock } from "./_dashboard/live";
-import { ServicesTile } from "./_dashboard/services-tile";
+import { ServicesFigure } from "./_dashboard/services-tile";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -95,7 +96,9 @@ export default async function Dashboard() {
     brandFor(tenantId),
   ]);
   const audit = (auditEntries ?? []).flatMap(({ value }) => value?.found ?? []).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
-  const knownNames = new Map((auditEntries ?? []).flatMap(({ value }) => [...(value?.people ?? [])]));
+  const knownNames = new Map<string, { display_name?: string }>((auditEntries ?? []).flatMap(({ value }) => [...(value?.people ?? [])]));
+  // A platform administrator has no profile in the college, but their own name is known.
+  if (!knownNames.has(staff.viewer.principalId)) knownNames.set(staff.viewer.principalId, { display_name: staff.viewer.displayName });
 
   const published = (exams ?? []).filter((entry): entry is Scheduled => entry.version?.status === "published");
   const opens = (entry: Scheduled) => Date.parse(entry.version.opens_at);
@@ -107,7 +110,7 @@ export default async function Dashboard() {
   const drafts = (exams ?? []).filter(({ version }) => version?.status === "draft").length;
   const activity = audit.slice(0, 20);
 
-  const [floors, outcomes, names] = tenantId
+  const [floors, outcomes] = tenantId
     ? await Promise.all([
         mapLimit(live, 4, async (entry): Promise<Floor | null> => {
           const monitor = await settle(gateway<ExamMonitor>(`/submission/v1/tenants/${entry.college?.id ?? tenantId}/exam-versions/${entry.version.id}/monitor`));
@@ -135,9 +138,8 @@ export default async function Dashboard() {
             pass: shares.filter((share) => share >= PASS_SHARE).length / shares.length,
           };
         }),
-        Promise.resolve(knownNames),
       ])
-    : [[], [], new Map()];
+    : [[], []];
 
   const floor = floors.filter((entry): entry is Floor => entry !== null);
   const graded = outcomes.filter((entry): entry is Outcome => entry !== null);
@@ -148,98 +150,101 @@ export default async function Dashboard() {
   const writingNow = floor.reduce((sum, entry) => sum + entry.writing, 0);
 
   return (
-    <div className="animate-enter">
+    // Edge to edge, like the admin pages; cards in a row share its height.
+    <div className="animate-enter -mt-4 flex flex-col gap-3 sm:-mx-4">
       <LiveRefresh topics={["attempts", "grading", "activity"]} />
-      <PageHeader
-        title="Dashboard"
-        description={`${greeting}, ${firstName}. ${roles}${brand.name ? ` · ${brand.name}` : ""}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="mr-1 font-mono text-[12px] tabular-nums text-ink-subtle">
-              <Clock initial={now.toISOString()} />
-            </p>
-            {tenantId && admin && (
-              <Button asChild variant="secondary">
-                <Link href="/staff/students">Import students</Link>
-              </Button>
-            )}
-            {tenantId && (
-              <Button asChild>
-                <Link href={staff.isPlatformAdmin ? "/staff/exams" : "/staff/exams/new"}>New exam</Link>
-              </Button>
-            )}
-          </div>
-        }
-      />
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">Dashboard</h1>
+          <p className="text-[13px] text-ink-muted">
+            {greeting}, {firstName}. {roles}
+            {brand.name ? ` · ${brand.name}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-1 text-[12.5px] tabular-nums text-ink-subtle">
+            <Clock initial={now.toISOString()} />
+          </p>
+          {tenantId && admin && (
+            <Button asChild variant="secondary">
+              <Link href="/staff/students">Import students</Link>
+            </Button>
+          )}
+          {tenantId && (
+            <Button asChild>
+              <Link href={staff.isPlatformAdmin ? "/staff/exams" : "/staff/exams/new"}>New exam</Link>
+            </Button>
+          )}
+        </div>
+      </header>
 
       {!tenantId ? (
-        <EmptyState>
-          <p className="mb-2 text-[15px] font-medium text-ink">No college context</p>
-          {staff.isPlatformAdmin ? (
-            <>
-              Open a college from{" "}
-              <Link href="/admin/explore" className="text-brand hover:underline">
-                Explore
-              </Link>{" "}
-              to see its dashboard.
-            </>
-          ) : (
-            "Your account is not tied to a college yet."
-          )}
-        </EmptyState>
+        <section className={cn(card, "px-6 py-14 text-center")}>
+          <h2 className="font-[family-name:var(--font-display-serif)] text-[2.2rem] leading-tight text-ink">No college yet.</h2>
+          <p className="mt-2 text-[14px] text-ink-muted">
+            {staff.isPlatformAdmin ? (
+              <>
+                Open a college from{" "}
+                <Link href="/admin/explore" className="font-medium text-brand hover:underline">
+                  Explore
+                </Link>{" "}
+                to see its dashboard.
+              </>
+            ) : (
+              "Your account is not tied to a college yet."
+            )}
+          </p>
+        </section>
       ) : (
-        <div className="grid auto-rows-[minmax(120px,auto)] gap-3 md:grid-cols-6 xl:grid-cols-12">
-          <FigureTile
-            label="This week"
-            value={String(week.length)}
-            note={upcoming[0] ? `next ${formatDateTime(upcoming[0].version.opens_at)}` : "Nothing scheduled"}
-            expand={{ title: "This week", description: `Published exams over the next ${DAYS} days.`, content: <WeekDetail exams={week} now={now.getTime()} /> }}
-            className="md:col-span-3 xl:col-span-3"
-          />
-          <FigureTile
-            label="Writing now"
-            value={String(writingNow)}
-            note={floor.length ? `in ${floor.length} live exam${floor.length === 1 ? "" : "s"}` : "no exam open"}
-            className="md:col-span-3 xl:col-span-3"
-          />
-          <FigureTile
-            label="Average score"
-            value={average === null ? "—" : `${Math.round(average * 100)}%`}
-            note={passed === null ? "No graded exams yet" : `${Math.round(passed * 100)}% pass, last ${graded.length}`}
-            className="md:col-span-3 xl:col-span-3"
-          />
-          {admin && queue ? (
-            <FigureTile
-              label="Judge"
-              value={waiting ? String(waiting) : "Idle"}
-              note={waiting ? "submissions waiting" : `${queue.evaluations.completed_last_hour} graded in the last hour`}
-              tone={waiting ? "warn" : "good"}
-              expand={{ title: "Judge queue", description: "Code waiting for the judge in this college, and how fast verdicts came back in the last hour.", content: <JudgeMetrics queue={queue} /> }}
-              className="md:col-span-3 xl:col-span-3"
+        <>
+          <ul aria-label="Headline figures" className={cn(card, "flex flex-wrap gap-px overflow-hidden bg-line")}>
+            <Figure
+              label="Exams this week"
+              value={String(week.length)}
+              note={upcoming[0] ? `Next ${formatDateTime(upcoming[0].version.opens_at)}` : "Nothing scheduled"}
+              expand={{ title: "This week", description: `Published exams over the next ${DAYS} days.`, content: <WeekDetail exams={week} now={now.getTime()} /> }}
             />
-          ) : (
-            <FigureTile label="Drafts" value={String(drafts)} note="exams not yet published" className="md:col-span-3 xl:col-span-3" />
-          )}
-
-          {admin ? (
-            <ServicesTile initial={health} queue={queue} className="md:col-span-3 xl:col-span-3" />
-          ) : (
-            <FigureTile
-              label="Questions"
-              value={questions ? `${questions.items.length}${questions.next_cursor ? "+" : ""}` : "—"}
-              note="in the shared bank"
-              className="md:col-span-3 xl:col-span-3"
+            <Figure label="Writing now" value={String(writingNow)} note={floor.length ? `In ${floor.length} live exam${floor.length === 1 ? "" : "s"}` : "No exam open"} />
+            <Figure
+              label="Average score"
+              value={average === null ? "–" : `${Math.round(average * 100)}%`}
+              note={passed === null ? "No graded exams yet" : `${Math.round(passed * 100)}% pass, last ${graded.length}`}
             />
-          )}
+            {admin ? (
+              <>
+                {queue ? (
+                  <Figure
+                    label="Waiting for the judge"
+                    value={String(waiting ?? 0)}
+                    note={waiting ? "Submissions and sample runs" : `${queue.evaluations.completed_last_hour} graded in the last hour`}
+                    tone={waiting ? "warn" : "good"}
+                    expand={{ title: "Judge queue", description: "Code waiting for the judge in this college, and how fast verdicts came back in the last hour.", content: <JudgeMetrics queue={queue} /> }}
+                  />
+                ) : (
+                  <Figure label="Waiting for the judge" value="–" note="The judge queue is unavailable" />
+                )}
+                <ServicesFigure initial={health} queue={queue} />
+              </>
+            ) : (
+              <>
+                <Figure label="Drafts" value={String(drafts)} note="Exams not yet published" />
+                <Figure label="Questions" value={questions ? `${questions.items.length}${questions.next_cursor ? "+" : ""}` : "–"} note="In the shared bank" />
+              </>
+            )}
+          </ul>
 
-          <LiveTile floors={floor} next={upcoming[0]} now={now.getTime()} className="md:col-span-6 xl:col-span-9 min-h-[280px]" />
-          <UpcomingTile exams={upcoming.slice(0, 20)} now={now.getTime()} className="md:col-span-6 xl:col-span-5" />
-          <ResultsTile outcomes={graded} now={now.getTime()} className="md:col-span-6 xl:col-span-7" />
+          <div className="grid gap-3 xl:grid-cols-3">
+            <LiveTile floors={floor} next={upcoming[0]} now={now.getTime()} className="xl:col-span-2" />
+            <UpcomingTile exams={upcoming.slice(0, 20)} now={now.getTime()} />
+          </div>
 
-          <TimelineTile start={start} now={now.getTime()} exams={week} className="md:col-span-6 xl:col-span-12" />
+          <TimelineTile start={start} now={now.getTime()} exams={week} />
 
-          {admin && <ActivityTile entries={activity} names={names} now={now.getTime()} className="md:col-span-6 xl:col-span-12" />}
-        </div>
+          <div className="grid gap-3 xl:grid-cols-3">
+            <ResultsTile outcomes={graded} now={now.getTime()} className={admin ? "xl:col-span-2" : "xl:col-span-3"} />
+            {admin && <ActivityTile entries={activity} names={knownNames} now={now.getTime()} />}
+          </div>
+        </>
       )}
     </div>
   );

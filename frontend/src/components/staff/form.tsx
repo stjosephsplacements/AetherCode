@@ -5,7 +5,6 @@ import { Checkbox as CheckboxPrimitive, Popover, RadioGroup as RadioGroupPrimiti
 import { Children, type ComponentProps, isValidElement, type ReactElement, type ReactNode, useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { MFA_REQUIRED_SENTINEL } from "@/lib/mfa-sentinel";
 import { TIME_ZONE, cn } from "@/lib/utils";
 
 /** The result of a staff server action, shown under its form. */
@@ -29,9 +28,10 @@ export function Field({ label, hint, htmlFor, className, children }: { label: st
 }
 
 /** Number and date-time fields get the console's own stepper and picker instead of the browser's. */
-export function TextInput({ className, ...props }: ComponentProps<"input">) {
-  if (props.type === "number") return <NumberInput className={className} {...props} />;
+export function TextInput({ className, ...props }: ComponentProps<"input"> & { onValueChange?: (value: string) => void }) {
   if (props.type === "datetime-local") return <DateTimeInput className={className} {...props} />;
+  delete props.onValueChange;
+  if (props.type === "number") return <NumberInput className={className} {...props} />;
   return <input {...props} className={cn(control, "h-10", className)} />;
 }
 
@@ -269,10 +269,18 @@ function parseLocal(value: string) {
   return { year, month: month - 1, day, hour, minute };
 }
 
-/** A date and time picker that submits the same "YYYY-MM-DDTHH:mm" a datetime-local field does. */
-function DateTimeInput({ id, name, defaultValue, value: controlled, required, disabled, className, "aria-label": ariaLabel }: ComponentProps<"input">) {
+/**
+ * A date and time picker that submits the same "YYYY-MM-DDTHH:mm" a datetime-local field does. Given `value` and
+ * `onValueChange` it is controlled, and a form reset leaves it alone.
+ */
+function DateTimeInput({ id, name, defaultValue, value: controlled, onValueChange, required, disabled, className, "aria-label": ariaLabel }: ComponentProps<"input"> & { onValueChange?: (value: string) => void }) {
   const initial = String(controlled ?? defaultValue ?? "");
-  const [value, setValue] = useState(initial);
+  const [own, setOwn] = useState(initial);
+  const value = onValueChange ? String(controlled ?? "") : own;
+  const setValue = (next: string) => {
+    setOwn(next);
+    onValueChange?.(next);
+  };
   const [open, setOpen] = useState(false);
   const parts = parseLocal(value);
   const todayKey = TODAY.format(new Date());
@@ -281,7 +289,7 @@ function DateTimeInput({ id, name, defaultValue, value: controlled, required, di
     return { year: at.year, month: at.month };
   });
   const input = useRef<HTMLInputElement>(null);
-  useFormReset(input, () => setValue(initial));
+  useFormReset(input, () => setOwn(initial));
 
   const set = (next: { year: number; month: number; day: number; hour: number; minute: number }) =>
     setValue(`${next.year}-${pad(next.month + 1)}-${pad(next.day)}T${pad(next.hour)}:${pad(next.minute)}`);
@@ -449,10 +457,10 @@ export function FileInput({ className, ...props }: Omit<ComponentProps<"input">,
   );
 }
 
-export function SubmitButton({ children, variant = "primary", className }: { children: React.ReactNode; variant?: "primary" | "secondary"; className?: string }) {
+export function SubmitButton({ children, variant = "primary", className, disabled }: { children: React.ReactNode; variant?: "primary" | "secondary"; className?: string; disabled?: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant={variant} disabled={pending} className={className}>
+    <Button type="submit" variant={variant} disabled={pending || disabled} className={className}>
       {pending && <CircleNotch className="animate-spin" />}
       {children}
     </Button>
@@ -460,8 +468,7 @@ export function SubmitButton({ children, variant = "primary", className }: { chi
 }
 
 export function FormMessage({ state }: { state: ActionState }) {
-  // MFA step-up is not used in this deployment; ignore the sentinel so forms never open a 2FA gate.
-  if (!state.error || state.error === MFA_REQUIRED_SENTINEL) {
+  if (!state.error) {
     if (state.message) {
       return (
         <p role="status" className="rounded-control bg-success-soft px-3 py-2 text-sm text-success">
@@ -486,6 +493,9 @@ export function ActionForm({
   onSuccess,
   submitVariant = "primary",
   submitClassName,
+  submitDisabled,
+  cancel,
+  footerClassName,
   children,
 }: {
   action: (previous: ActionState, form: FormData) => Promise<ActionState>;
@@ -494,6 +504,11 @@ export function ActionForm({
   submitVariant?: "primary" | "secondary";
   className?: string;
   submitClassName?: string;
+  /** Until the form holds something worth sending. */
+  submitDisabled?: boolean;
+  /** In a modal: the way out, placed beside the submit button in a row styled by `footerClassName`. */
+  cancel?: React.ReactNode;
+  footerClassName?: string;
   /** Called once after a save succeeds, for example to close the dialog the form sits in. */
   onSuccess?: () => void;
   children: React.ReactNode;
@@ -512,9 +527,18 @@ export function ActionForm({
     <form ref={formRef} action={formAction} className={cn("space-y-4", className)}>
       {children}
       <FormMessage state={state} />
-      <SubmitButton variant={submitVariant} className={submitClassName}>
-        {submitLabel}
-      </SubmitButton>
+      {cancel ? (
+        <div className={footerClassName}>
+          {cancel}
+          <SubmitButton variant={submitVariant} className={submitClassName} disabled={submitDisabled}>
+            {submitLabel}
+          </SubmitButton>
+        </div>
+      ) : (
+        <SubmitButton variant={submitVariant} className={submitClassName} disabled={submitDisabled}>
+          {submitLabel}
+        </SubmitButton>
+      )}
     </form>
   );
 }

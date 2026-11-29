@@ -4,7 +4,7 @@ import { Plus } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { ActionForm, Checkbox, Field, Select, TextArea, TextInput } from "@/components/staff/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, modalForm } from "@/components/ui/dialog";
 import { savePlacementPost } from "./actions";
 
 export function PlacementPostDialog({ colleges }: { colleges: { id: string; name: string }[] }) {
@@ -19,8 +19,8 @@ export function PlacementPostDialog({ colleges }: { colleges: { id: string; name
         </Button>
       </DialogTrigger>
       <DialogContent title="New post" description="Published posts appear in that college's student community." className="w-[min(94vw,760px)]">
-        <div className="min-h-0 overflow-y-auto p-6">
-          <ActionForm action={savePlacementPost} submitLabel="Create post" onSuccess={() => setOpen(false)}>
+        <div className="min-h-0 overflow-y-auto p-6 pt-4">
+          <ActionForm action={savePlacementPost} submitLabel="Create post" onSuccess={() => setOpen(false)} {...modalForm}>
             <Field label="College" htmlFor="post-college">
               <Select id="post-college" name="college_id" required defaultValue={colleges[0]!.id}>
                 {colleges.map((college) => (

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/staff/form";
-import type { Exam, ExamVersion, ExamVersionContent, ProctorPolicy, ProctorPolicyVersion, QuestionVersion } from "@/lib/api-types";
+import type { Exam, ExamVersion, ExamVersionContent, ProctorPolicy, ProctorPolicyVersion } from "@/lib/api-types";
 import { chosenPolicyVersionId } from "@/lib/proctor-policy-body";
 import { actionError } from "@/lib/server/actions";
 import { PREVIEW_PREFIX, copyExam } from "@/lib/server/exams";
@@ -69,17 +69,23 @@ export async function createExam(_previous: ActionState, form: FormData): Promis
   } catch (error) {
     return { error: error instanceof Error && !("status" in error) ? error.message : actionError(error) };
   }
-  redirect(`/staff/exams/${examId}`);
+  redirect(`/staff/exams/${examId}?step=questions`);
 }
 
-export async function addQuestion(_previous: ActionState, form: FormData): Promise<ActionState> {
+/** Adds every question ticked in the bank to one section, in the order shown, each with the same marks. */
+export async function addQuestions(_previous: ActionState, form: FormData): Promise<ActionState> {
   const { tenantId } = await requireCollege();
   const base = `/assessment/v1/tenants/${tenantId}/exam-versions/${String(form.get("version_id"))}`;
+  const chosen = [...new Set(form.getAll("question_version_id").map(String).filter(Boolean))];
+  if (chosen.length === 0) return { error: "Tick at least one question." };
+  const marks = Number(form.get("maximum_score"));
+  if (!(marks > 0)) return { error: "Give each question marks above zero." };
+  let added = 0;
+  let failure: string | null = null;
   try {
-    const version = await gateway<ExamVersion>(base);
-    const content = await gateway<ExamVersionContent>(`${base}/content`);
-    const chosen = String(form.get("section_id") ?? "");
-    let section = content.sections.find((candidate) => candidate.id === chosen) ?? content.sections[0];
+    const [version, content] = await Promise.all([gateway<ExamVersion>(base), gateway<ExamVersionContent>(`${base}/content`)]);
+    let section = content.sections.find((candidate) => candidate.id === String(form.get("section_id") ?? "")) ?? content.sections[0];
+    // Every change to a draft's content moves its content version on by one, which the next change has to name.
     let contentVersion = version.content_version;
     if (!section) {
       const created = await gateway<{ id: string }>(`${base}/sections`, {
@@ -89,21 +95,21 @@ export async function addQuestion(_previous: ActionState, form: FormData): Promi
       section = { id: created.id, position: 1, title: "Questions", draw_count: null, items: [] };
       contentVersion += 1;
     }
-    const question = await gateway<QuestionVersion>(`/question-bank/v1/question-versions/${String(form.get("question_version_id"))}`);
-    await gateway(`${base}/sections/${section.id}/items`, {
-      method: "POST",
-      body: {
-        expected_content_version: contentVersion,
-        position: section.items.length + 1,
-        question_version_id: question.id,
-        maximum_score: String(Number(form.get("maximum_score")) || 10),
-      },
-    });
+    let position = Math.max(0, ...section.items.map((item) => item.position));
+    for (const questionVersionId of chosen) {
+      await gateway(`${base}/sections/${section.id}/items`, {
+        method: "POST",
+        body: { expected_content_version: contentVersion, position: ++position, question_version_id: questionVersionId, maximum_score: String(marks) },
+      });
+      contentVersion += 1;
+      added++;
+    }
   } catch (error) {
-    return { error: actionError(error) };
+    failure = actionError(error);
   }
   revalidatePath(`/staff/exams/${String(form.get("exam_id"))}`);
-  return { error: null, message: "Question added." };
+  if (failure) return { error: added ? `Added ${added} of ${chosen.length}. ${failure}` : failure };
+  return { error: null, message: added === 1 ? "Question added." : `${added} questions added.` };
 }
 
 export async function publishExam(_previous: ActionState, form: FormData): Promise<ActionState> {
@@ -117,7 +123,7 @@ export async function publishExam(_previous: ActionState, form: FormData): Promi
   }
   revalidatePath(`/staff/exams/${String(form.get("exam_id"))}`);
   revalidatePath("/staff/exams");
-  return { error: null, message: "Published. Now assign it to students." };
+  redirect(`/staff/exams/${String(form.get("exam_id"))}?step=students`);
 }
 
 /** Assigns one exam version to every target ticked: a few batches, whole departments, placement departments. */

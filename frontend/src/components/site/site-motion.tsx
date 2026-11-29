@@ -35,9 +35,9 @@ export function SiteMotion() {
         },
         (context) => {
           const wide = Boolean(context.conditions?.wide);
-          const lift = wide ? 48 : 24;
+          const lift = wide ? 28 : 16;
 
-          gsap.utils.toArray<HTMLElement>("main .heading, main .display, main [data-split]").forEach((element) => {
+          gsap.utils.toArray<HTMLElement>("main .heading:not([data-nosplit]), main .display, main [data-split]").forEach((element) => {
             SplitText.create(element, {
               type: "lines",
               mask: "lines",
@@ -59,7 +59,7 @@ export function SiteMotion() {
           ScrollTrigger.batch(reveals, {
             start: "top 90%",
             once: true,
-            onEnter: (batch) => gsap.to(batch, { autoAlpha: 1, y: 0, duration: 0.9, stagger: 0.08, ease: "expo.out", overwrite: true }),
+            onEnter: (batch) => gsap.to(batch, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.06, ease: "expo.out", overwrite: true }),
           });
 
           if (wide) {

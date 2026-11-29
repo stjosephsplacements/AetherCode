@@ -1,16 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Chakra_Petch, Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import { Toaster } from "sonner";
 import { ConsentManager } from "@/components/site/consent";
-import { PageAnalytics } from "@/components/site/page-analytics";
 import { readTheme } from "@/lib/server/theme";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
-// Headings on the public pages: an angular, octagonal display face (free, OFL).
-const chakraPetch = Chakra_Petch({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-chakra", display: "swap" });
+// Headings on the public pages: an editorial display serif, set light and large (free, OFL).
+const newsreader = Newsreader({ subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz"], variable: "--font-display-serif", display: "swap" });
 
 function origin(): URL | undefined {
   try {
@@ -39,8 +38,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#96998c" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+    { media: "(prefers-color-scheme: light)", color: "#fafaf9" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
@@ -50,13 +49,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // The font variables sit on <html> because the theme's --font-* tokens are
     // declared on :root and resolve there.
-    <html lang="en" data-theme={theme} className={`${geist.variable} ${geistMono.variable} ${chakraPetch.variable}`}>
-      <head>
-        <link rel="preconnect" href="https://www.googletagmanager.com" />
-        <link rel="preconnect" href="https://analytics-aethercode.stjosephsplacements.in" />
-      </head>
-      <body className="antialiased">
-        <PageAnalytics />
+    <html lang="en" data-theme={theme} className={`${geist.variable} ${geistMono.variable} ${newsreader.variable}`}>
+      {/* Browser extensions add attributes to <body> before React starts; those are not our mismatch. */}
+      <body className="antialiased" suppressHydrationWarning>
         {children}
         <ConsentManager />
         <Toaster
